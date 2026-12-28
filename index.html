@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types dm">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DICOM Migrator</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script src="engine.js" defer></script>
+<script src="worker.js" defer></script>
+<script src="catalog.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<nav aria-label="Pages">
+  <p class="app">DICOM Migrator</p>
+  <button data-page="scan">Scan</button>
+  <button data-page="clinics">Clinics</button>
+  <button data-page="change">Change tags</button>
+  <p class="group">Tools</p>
+  <button data-page="files">Files and tags</button>
+  <button data-page="sort">Sort into folders</button>
+  <button data-page="export">Export</button>
+  <span class="space"></span>
+  <button id="theme">Dark mode</button>
+</nav>
+<main>
+  <section id="p-scan">
+    <h1>Scan</h1>
+    <div id="start" class="card start">
+      <h2>Choose the folder with your DICOM files</h2>
+      <p>The files are read on this computer. Nothing is uploaded, and the files are never changed.</p>
+      <button id="choose" class="pri">Choose folder…</button>
+      <p id="drophint" class="muted">You can also drop a folder here.</p>
+      <p class="muted">For sending to a PACS and for very large archives, use DICOM Migrator for Windows.</p>
+      <p id="fallback" class="muted" hidden>This browser cannot save to folders, so changed files are saved as a zip file. Chrome and Edge can save to a folder.</p>
+    </div>
+    <div id="result" hidden>
+      <div class="card row"><div class="grow"><strong id="s-name"></strong><p id="s-text" class="muted" role="status"></p></div><button id="s-stop">Stop</button><button id="s-again">Scan again</button><button id="s-other">Change folder…</button></div>
+      <progress id="s-bar" aria-label="Scanning"></progress>
+      <div id="tiles" class="tiles"></div>
+      <div id="s-bad" class="card note" hidden></div>
+    </div>
+    <footer><span></span><button class="pri" id="s-next" hidden>Continue to Clinics</button></footer>
+  </section>
+
+  <section id="p-clinics" hidden>
+    <h1>Clinics</h1>
+    <p>Link different spellings of the same clinic. No files are changed here.</p>
+    <div class="row bar"><input id="c-find" type="search" placeholder="Search" aria-label="Search names"><label class="check"><input type="checkbox" id="c-only"> Only suggestions</label><span class="grow"></span><button id="c-accept">Accept suggestions</button></div>
+    <div class="row bar" id="c-sel" hidden><strong id="c-count"></strong><input id="c-name" list="clinics" aria-label="Clinic for the selected names" placeholder="Clinic"><button id="c-link" class="pri">Link</button></div>
+    <div id="c-list" class="grid names"></div>
+    <datalist id="clinics"></datalist>
+    <footer><span id="c-msg" role="status"></span><button class="pri" data-go="change">Continue to Change tags</button></footer>
+  </section>
+
+  <section id="p-change" hidden>
+    <h1>Change tags</h1>
+    <div class="card"><label class="check"><input type="checkbox" id="g-names" checked> <strong>Correct clinic names</strong></label><p id="g-names-text" class="muted"></p></div>
+    <div class="card"><h2>Rules</h2><div id="g-rules"></div><button id="g-add">Add a rule</button></div>
+    <div class="card"><div class="row"><div class="grow"><strong>Only copies are changed</strong><p class="muted where"></p></div><button id="g-test">Test run</button><button id="g-save" class="pri">Save copies…</button></div><progress id="g-bar" max="1" value="0" aria-label="Progress" hidden></progress><p id="g-msg" role="status"></p></div>
+    <ul id="g-errors" class="errors"></ul>
+    <div id="g-list" class="grid diff" hidden></div>
+    <datalist id="tags"></datalist>
+  </section>
+
+  <section id="p-files" hidden>
+    <h1>Files and tags</h1>
+    <div id="f-tabs" class="tabs" role="tablist"></div>
+    <div class="split">
+      <div class="side"><input id="f-find" type="search" placeholder="Search name, patient or clinic" aria-label="Search files"><div id="f-list" class="grid files"></div></div>
+      <div class="side"><div id="t-head" class="muted">Select a file to see its tags.</div><div id="t-list" class="tags"></div>
+        <div id="t-foot" class="row" hidden><input id="t-new" list="tags" placeholder="Add a tag" aria-label="Add a tag"><button id="t-add">Add</button><span class="grow"></span><button id="t-undo">Undo</button><button id="t-save" class="pri">Save copy…</button></div></div>
+    </div>
+    <footer><span id="f-msg" role="status"></span></footer>
+  </section>
+
+  <section id="p-sort" hidden>
+    <h1>Sort into folders</h1>
+    <p>Copies the images to new folders that are built from the tags. Duplicates and broken files are left out.</p>
+    <div class="card"><div id="o-levels" class="levels"></div><p class="muted">Example</p><p id="o-example" class="path"></p></div>
+    <div class="card"><div class="row"><div class="grow"><strong id="o-count"></strong><p class="muted where"></p></div><button id="o-go" class="pri">Copy…</button></div><progress id="o-bar" max="1" value="0" aria-label="Progress" hidden></progress><p id="o-msg" role="status"></p></div>
+    <ul id="o-errors" class="errors"></ul>
+  </section>
+
+  <section id="p-export" hidden>
+    <h1>Export</h1>
+    <div class="card"><fieldset id="e-what"><legend>List</legend>
+      <label class="check"><input type="radio" name="what" value="studies" checked> Studies</label>
+      <label class="check"><input type="radio" name="what" value="files"> Files with tags</label>
+      <label class="check"><input type="radio" name="what" value="names"> Clinic names</label>
+      <label class="check"><input type="radio" name="what" value="problems"> Problems</label></fieldset>
+      <div class="row"><select id="e-fmt" aria-label="Format"><option value="csv">CSV for Excel</option><option value="json">JSON</option></select><button id="e-go" class="pri">Save list</button></div>
+      <p class="muted">The lists can contain patient data.</p><p id="e-msg" role="status"></p></div>
+  </section>
+</main>
+<div id="stopbar" hidden><span id="stop-text"></span><button id="stop">Stop</button></div>
+<dialog id="ask"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row end"><button id="ask-no">Cancel</button><button id="ask-yes" class="pri">OK</button></div></dialog>
+<input type="file" id="picker" webkitdirectory multiple hidden aria-label="Folder">
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

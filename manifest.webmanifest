@@ -1,0 +1,1 @@
+{ "name": "DICOM Migrator", "short_name": "DICOM Migrator", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#F3F3F3", "theme_color": "#005FB8", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
