@@ -299,9 +299,13 @@ function DicomEngine() {
   const folder = (m, levels, clinic) => levels.map(l => level(m, l, clinic));
 
   // ---- clinic names that belong together
-  const NEAR = 0.82, norm = s => numbers(s.toLowerCase().normalize('NFD')).replace(/[^\p{L}\p{Nd}]/gu, '');
-  // Zeros first in a number do not count. Two names with different numbers, or a number in only one of them, are different clinics however alike they look
-  const numbers = s => s.replace(/\p{Nd}+/gu, d => d.replace(/^0+(?=.)/, '')), digits = s => (numbers(s).match(/\p{Nd}+/gu) || []).join(' ');
+  const NEAR = 0.82, norm = s => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{Nd}]/gu, '');
+  // The numbers in a name, in order and without zeros first: "Klinik 01" gives 1, "Klinik 1.2" gives 1.2
+  const DIGIT = /^\p{Nd}$/u, ascii10 = d => [...d].map(c => { if (c <= '9') return c; let k = c.codePointAt(0), n = 0; while (DIGIT.test(String.fromCodePoint(--k))) n++; return n % 10; }).join(''), numbers = s => (s.normalize('NFKD').match(/\p{Nd}+/gu) || []).map(d => ascii10(d).replace(/^0+(?=.)/, '')).join('.');
+  // The last word when it is a single letter, like b in "Klinik Nord B", otherwise ""
+  const letter = s => (/[^\p{L}\p{Nd}](\p{L})[^\p{L}\p{Nd}]*$/u.exec(s.normalize('NFKC').toLowerCase()) || ['', ''])[1];
+  // Two names can only be the same clinic when this is the same, however alike they look
+  const mark = s => numbers(s) + '/' + letter(s);
   // Only upper and lower case and extra spaces may differ. Everything else, like "Klinik 12" and "Klinik 1.2", can be another clinic
   const strict = s => s.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
   // Which letters a name has, as 64 bits. Names that share too few cannot be alike, so they are not compared
@@ -316,9 +320,9 @@ function DicomEngine() {
   }
   // rows: [{ name, files }], the most common first. known: Map from name to clinic. Gives each row clinic and how: Linked, Suggestion or ""
   function suggest(rows, known = new Map()) {
-    const main = new Map(), exact = new Map(), equal = new Map(), add = (name, v) => { const n = norm(name), d = digits(name), k = d + '|' + n; if (n && !exact.has(k)) { exact.set(k, v); let l = main.get(d); if (!l) main.set(d, l = []); l.push([n, v, letters(n)]); } }, put = (a, v) => { a = strict(a); if (a && !equal.has(a)) equal.set(a, v); }; for (const [k, v] of known) { put(k, v); put(v, v); add(k, v); add(v, v); }
+    const main = new Map(), exact = new Map(), equal = new Map(), add = (name, v) => { const n = norm(name), d = mark(name), k = d + '|' + n; if (n && !exact.has(k)) { exact.set(k, v); let l = main.get(d); if (!l) main.set(d, l = []); l.push([n, v, letters(n)]); } }, put = (a, v) => { a = strict(a); if (a && !equal.has(a)) equal.set(a, v); }; for (const [k, v] of known) { put(k, v); put(v, v); add(k, v); add(v, v); }
     for (const r of rows) {
-      const set = (c, how) => { r.clinic = c; r.how = how; }; set('', ''); if (known.has(r.name)) { set(known.get(r.name), 'Linked'); continue; } if (!r.name) continue; const n = norm(r.name), d = digits(r.name), e = strict(r.name); if (equal.has(e)) { set(equal.get(e), 'Linked'); continue; } if (exact.has(d + '|' + n)) { set(exact.get(d + '|' + n), 'Suggestion'); continue; }
+      const set = (c, how) => { r.clinic = c; r.how = how; }; set('', ''); if (known.has(r.name)) { set(known.get(r.name), 'Linked'); continue; } if (!r.name) continue; const n = norm(r.name), d = mark(r.name), e = strict(r.name); if (equal.has(e)) { set(equal.get(e), 'Linked'); continue; } if (exact.has(d + '|' + n)) { set(exact.get(d + '|' + n), 'Suggestion'); continue; }
       let top = 0, best = ''; const h = letters(n); for (const m of main.get(d) || []) { const l = Math.max(n.length, m[0].length), s = Math.min(n.length, m[0].length), far = Math.floor((1 - NEAR) * l + 1e-9); if (s < 7 && (l - s > far || bits(h[0] ^ m[2][0]) + bits(h[1] ^ m[2][1]) > 2 * far)) continue; const v = like(n, m[0]); if (v > top) { top = v; best = m[1]; } }
       if (top > 0) set(best, 'Suggestion'); else { set(r.name.trim(), 'Linked'); add(r.name, r.name.trim()); put(r.name, r.name.trim()); }
     } return rows;
