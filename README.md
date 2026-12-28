@@ -2,30 +2,35 @@
 
 **[Open the page](https://timpan8.github.io/DICOM-Migrator-Web/)**
 
-Looks through a folder of DICOM files in the browser: finds broken files, puts clinic names in order, changes tags in copies, sorts images into folders and saves lists.
+The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator), in the browser. It finds broken files, puts clinic names in order, changes tags in copies, repairs files, unpacks archives, sorts images into folders and saves lists.
 
 Everything happens on your computer. Nothing is uploaded, and the original files are never changed.
 
-## What it does
+## The pages
 
 | Page | |
 |---|---|
-| **Scan** | Reads the beginning of every file, also without extension, and shows what is broken. |
+| **Scan** | Quick check reads the tags of every file. Full check reads all of every file. A new scan only reads new and changed files. |
 | **Clinics** | Links different spellings of the same clinic. |
-| **Change tags** | Corrects clinic names and runs rules. Starts with a test run and saves copies. |
-| **Files and tags** | Shows all tags of a file and changes them in a copy. |
+| **Change tags** | Writes the clinic names in the files, changes other tags, or takes new values from a CSV list. Starts with a test run and saves copies. |
+| **Send** | Looks like in the Windows program, but **does not work yet**. |
+| **Verify** | A report of what is done and what is left. Comparing with the PACS **does not work yet**. |
+| **Problem files** | Broken files, duplicates, files with the same ID but different content, and files that are not DICOM. |
+| **Repair files** | Adds a missing file header or .dcm, in copies. |
+| **Unpack archives** | Unpacks zip files to a new folder and scans the images. |
+| **View and edit tags** | Shows the tags of one or many files and changes them in copies. |
 | **Sort into folders** | Copies images to folders that are built from the tags. |
-| **Export** | Studies, files with tags, clinic names and problems to CSV or JSON. |
+| **Export** | Any tags, studies, clinic names and problems to Excel, CSV or JSON. |
+| **Log**, **Settings** | The settings file is the same as in the Windows program. |
 
 ## What it does not do
 
-- **It cannot send to a PACS.** A browser cannot speak DICOM over the network. That would need a small local program, the bridge, which is planned but not built yet.
-- It does not remember a scan when the tab is closed.
-- It checks the header and length of each file, not the whole image.
-- It does not repair files, unpack archives or anonymise.
+- **It cannot send to a PACS or compare with one.** A browser cannot speak DICOM over the network. That needs a small local program, the bridge, which is planned but not built yet.
+- It never moves, deletes or overwrites files.
+- It does not remember a scan or the log when the tab is closed. Settings and clinic links can be saved to a file.
 - It is not made for archives with millions of files.
 
-Use [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator) for sending and for large archives.
+Use the Windows program for sending and for large archives.
 
 ## Browsers
 
@@ -35,7 +40,7 @@ The tests save copies in the private storage of the browser, because a person ha
 
 ## Your files
 
-The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. Only the choice of light or dark mode is stored. Lists and copies that you save can contain patient data.
+The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. Only the theme and the access mode are stored in the browser. The log does not hold patient names, but it holds file names. Lists and copies that you save can contain patient data.
 
 ## Run
 
@@ -50,9 +55,9 @@ node tests/run.mjs
 node tests/bench.mjs 100000
 ```
 
-The tests make invented files in `.work`, read them with this page and with the engine of DICOM Migrator for Windows, and compare every tag, message and changed file. They drive Microsoft Edge without a window. PowerShell 7 and the source of the Windows program in the folder next to this one are needed for the comparison.
+The tests make invented files in `.work`, read them with this page and with the engine of DICOM Migrator for Windows, and compare every tag, message, changed file, repaired file and list. Then they go through the pages in Microsoft Edge without a window. Sending is tested with a bridge that only pretends. PowerShell 7 and the source of the Windows program in the folder next to this one are needed for the comparison.
 
-Measured on 2026-12-28 with 100,000 files of about 1 KB on a SATA SSD, while the computer was heavily used by other programs: 126 and 133 seconds in the page, about 20 MB of memory in the page itself. The engine of the Windows program needed 189 seconds for the same files at that time. With 10,000 files it varied between 4 and 17 seconds from one run to the next, so these numbers only show that the page manages the amount, not which one is faster.
+An earlier version read 100,000 files of about 1 KB in 126 and 133 seconds on a SATA SSD, while the computer was heavily used by other programs. The speed has not been measured on a computer that is free.
 
 This program is not a medical device.
 

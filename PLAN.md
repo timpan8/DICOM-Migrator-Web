@@ -2,7 +2,7 @@
 
 ## Kort
 
-Webbversionen är till för att **titta, rätta och sortera** på en dator där inget får installeras. Den skannar en mapp, visar vad som är fel, rättar taggar i kopior, sorterar till en annan mapp och sparar listor. Allt sker i webbläsaren.
+Webbversionen är till för att **titta, rätta och sortera** på en dator där inget får installeras. Den ska se ut och fungera som fönstret i PowerShell-versionen: samma meny, namn, texter och ordning. Allt sker i webbläsaren.
 
 Den **ersätter inte** PowerShell-versionen. Stora flyttar (miljontals filer) och all sändning till PACS hör hemma där.
 
@@ -10,13 +10,15 @@ Den **ersätter inte** PowerShell-versionen. Stora flyttar (miljontals filer) oc
 
 | Funktion | Webbläsaren | Kräver bryggan | Bara PowerShell |
 |---|---|---|---|
-| Skanna en mapp, hitta trasiga filer (snabb kontroll) | Ja | | |
+| Skanna en mapp, snabb och fullständig kontroll | Ja | | |
+| Läsa bara nya och ändrade filer vid en ny skanning | Ja, så länge fliken är öppen | | |
+| Laga filhuvud, lägga till .dcm, packa upp arkiv (i kopior) | Ja, Chrome och Edge | | |
 | Kliniknamn, förslag på namn som hör ihop | Ja | | |
 | Visa och ändra taggar i kopior | Ja, Chrome och Edge | | |
 | Sortera till en annan mapp (kopiera) | Ja, Chrome och Edge | | |
-| Listor till CSV och JSON | Ja | | |
+| Listor till Excel, CSV och JSON | Ja | | |
+| Samma inställningsfil som PowerShell-versionen | Ja | | |
 | Fortsätta en skanning efter att fliken stängts | Nej | Ja | |
-| Fullständig kontroll (läser hela filerna) | Inte byggt | Ja | |
 | Skicka till PACS, testa anslutning, verifiera | Nej | Ja | |
 | Ledigt utrymme på disken | Nej | Ja | |
 | Skriva över original (Full access) | Nej, med flit | | Ja |
@@ -66,7 +68,7 @@ En webbläsare kan inte prata med ett PACS. DICOM går över rå TCP, och det fi
 - `frame-ancestors` fungerar inte i en `<meta>`-tagg. Sidan vägrar därför att starta inuti en annan sida.
 - Skyddet gäller så länge koden på GitHub är den rätta. Den som kommer åt repot kan byta ut sidan. Tvåstegsinloggning och skyddad huvudgren behövs.
 - **Alla sidor under samma `namn.github.io` räknas som samma webbplats** och delar lagring och tillstånd. En egen domän eller en egen GitHub-organisation behövs.
-- Inget ur filerna sparas i webbläsaren. Bara ljust eller mörkt läge sparas.
+- Inget ur filerna sparas i webbläsaren. Bara tema och vald åtkomst sparas.
 
 ## Regler som följer motorn
 
@@ -76,8 +78,8 @@ En medveten skillnad: webbläsare kan bara *skriva* text i UTF-8 och i teckenupp
 
 ## Ordning
 
-1. **Nu:** sidan utan brygga: skanna, resultat, kliniker, taggar till kopior, sortera, listor.
+1. **Nu:** alla sidor utan brygga. Send och Compare finns med men är avstängda och säger varför.
 2. **När PowerShell-motorn är färdig:** bryggan enligt [BRIDGE.md](BRIDGE.md). Sändning, verifiering och stora arkiv.
-3. **Senare, om det behövs:** fullständig kontroll, reparation av filhuvud, uppackning av arkiv, anonymisering, listor med gamla och nya patient-ID.
+3. **Senare, om det behövs:** anonymisering.
 
 Den som ändå ska ladda ner och starta en brygga kan lika gärna starta PowerShell-versionen. Bryggan är till för den som hellre arbetar i webbläsaren. Beslutat 2026-12-28: den byggs, men först när PowerShell-motorn är färdig.

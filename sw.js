@@ -1,8 +1,8 @@
 'use strict';
 // Keeps the page on this computer, so it works without a network. It only ever asks for the files in this list.
 // VERSION follows the content of the files. tests/run.mjs says when it has to be changed.
-const VERSION = 'eb15a6122a5a';
-const FILES = ['./', 'app.js', 'catalog.js', 'engine.js', 'icon.svg', 'manifest.webmanifest', 'style.css', 'worker.js'];
+const VERSION = 'a85ee7cb9566';
+const FILES = ['./', 'app.js', 'catalog.js', 'engine.js', 'arrow-dark.svg', 'arrow.svg', 'icon.svg', 'manifest.webmanifest', 'style.css', 'ui.js', 'worker.js'];
 const NAME = 'dicom-migrator-' + VERSION, urls = FILES.map(f => new URL(f, self.registration.scope).href);
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(urls.map(u => new Request(u, { cache: 'reload' }))))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('dicom-migrator-') && n !== NAME).map(n => caches.delete(n))))));

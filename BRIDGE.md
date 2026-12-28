@@ -104,3 +104,18 @@ En sändning **fortsätter i bryggan** när fliken stängs. När sidan öppnas i
 
 1. Egen domän eller egen GitHub-organisation.
 2. Signering av den nedladdade filen, så att Windows inte varnar.
+
+## Där bryggan kopplas in i sidan
+
+Sidorna Send och Verify är färdiga och testade med en låtsasbrygga (`tests/run.mjs`). De är avstängda så länge variabeln `bridge` i `app.js` är tom. Den riktiga bryggan ska ge ett objekt med:
+
+| Funktion | Gör |
+|---|---|
+| `bridge.test(set)` | Svarar med `[{ ok, text }]`, en rad per server |
+| `bridge.send(set, [{ to, size, open() }], each, signal)` | Skickar. `each(nummer, fel)` anropas för varje bild, med tomt fel **bara** när PACS har bekräftat den |
+| `bridge.compare(set, [{ uid, to }], each, signal)` | Frågar PACS. `each(nummer, antal bilder)` för varje studie |
+| `bridge.pause(on)` | Frivillig |
+
+`set` är `{ ae, nodes: [{ host, port, share, ps, gb }], tls, share, conn, timeout, retries }`. `to` är AE-titeln som ska ta emot. `signal` avbryter.
+
+`open()` ger filen som den ska skickas, alltså kopian om bilden har rättats. Enligt grundtanken ovan ska bryggan läsa filerna själv. Då byts `open()` mot rot-id och sökväg när bryggan byggs.
