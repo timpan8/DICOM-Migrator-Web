@@ -1,6 +1,6 @@
 'use strict';
 // The pages. One job at a time. What the user has decided is only kept while the page is open, or in the settings file that the user saves
-const canSave = 'showDirectoryPicker' in window, VER = '0.2.0', NONE = '(none)', AUTO = { mode: '', theme: 0, files: 0, conn: 0, low: false, full: false, one: false, ae: 'MIGRATOR', rae: '', tls: false, menu: ['Files', 'Pacs'], thumb: '', timeout: 60, retries: 3, share: 0, nodes: [], links: [], aes: [], off: [], clinicTag: true, levels: ['Clinic', 'Patient ID', 'Study date', ''] };
+const canSave = 'showDirectoryPicker' in window, VER = '0.2.1', NONE = '(none)', AUTO = { mode: '', theme: 0, files: 0, conn: 0, low: false, full: false, one: false, ae: 'MIGRATOR', rae: '', tls: false, menu: ['Files', 'Pacs'], thumb: '', timeout: 60, retries: 3, share: 0, nodes: [], links: [], aes: [], off: [], clinicTag: true, levels: ['Clinic', 'Patient ID', 'Study date', ''] };
 let cfg = structuredClone(AUTO), cat = null, names = [], work = null, mode = '', page = 'scan', busy = '', plan = null, rules = [], rev = 0, sortP = null, wake = null, t0 = 0, vtab = 'report', ftab = { problem: 'broken', repair: 'meta', unpack: 'zip' }, note = {};
 // The bridge is a small program on this computer that will talk to the PACS. It does not exist yet, so nothing sets this. What it has to offer is written in BRIDGE.md
 let bridge = null, halt = null;
