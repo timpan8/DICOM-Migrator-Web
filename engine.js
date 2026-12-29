@@ -2,9 +2,9 @@
 // Reads and changes DICOM files. A translation of Head, Tags, Editor and SortJob in the Windows program, with the same rules and texts.
 // Everything is inside one function, so the page can start its workers from the same code (see worker.js).
 function DicomEngine() {
-  const Kind = { Ok: 0, NotDicom: 1, CutOff: 2, Damaged: 3, NoAccess: 4, Empty: 5, Zip: 6, Clash: 7 };   // Clash: another image has the same ID but other content
-  const FIRST = 16 * 1024, MAXHEAD = 512 * 1024 * 1024, UNKNOWN = 0xFFFFFFFF;
-  const TABLE = '00020010 UI Transfer syntax|00080005 CS Character set|00080008 CS Image type|00080012 DA Instance creation date|00080013 TM Instance creation time|00080016 UI SOP class|00080018 UI SOP instance UID|00080020 DA Study date|00080021 DA Series date|00080022 DA Acquisition date|00080023 DA Content date|00080030 TM Study time|00080031 TM Series time|00080032 TM Acquisition time|00080033 TM Content time|00080050 SH Accession number|00080060 CS Modality|00080064 CS Conversion type|00080068 CS Presentation intent|00080070 LO Manufacturer|00080080 LO Clinic name (institution)|00080081 ST Clinic address|00080090 PN Referring vet|00081010 SH Station|00081030 LO Study description|0008103E LO Series description|00081040 LO Department|00081048 PN Physician of record|00081050 PN Performing physician|00081060 PN Reading physician|00081070 PN Operator|00081090 LO Model|00100010 PN Patient name|00100020 LO Patient ID|00100021 LO Issuer of patient ID|00100030 DA Birth date|00100032 TM Birth time|00100040 CS Sex|00101000 LO Other patient IDs|00101001 PN Other patient names|00101010 AS Age|00101020 DS Size|00101030 DS Weight|00101040 LO Address|00102154 SH Phone|00102160 SH Ethnic group|00102201 LO Species|00102203 CS Neutered|00102292 LO Breed|00102297 PN Owner|00102298 CS Owner role|00104000 LT Patient comments|00180015 CS Body part|00180050 DS Slice thickness|00180060 DS KVP|00181000 LO Serial number|00181020 LO Software version|00181030 LO Protocol|00185100 CS Patient position|00185101 CS View position|0020000D UI Study instance UID|0020000E UI Series instance UID|00200010 SH Study ID|00200011 IS Series number|00200012 IS Acquisition number|00200013 IS Image number|00200020 CS Patient orientation|00200060 CS Laterality|00201206 IS Series in study|00201208 IS Images in study|00201209 IS Images in series|00204000 LT Image comments|00280002 US Samples per pixel|00280004 CS Photometric interpretation|00280008 IS Number of frames|00280010 US Rows|00280011 US Columns|00280030 DS Pixel spacing|00280100 US Bits allocated|00280101 US Bits stored|00280102 US High bit|00280103 US Pixel representation|00281050 DS Window center|00281051 DS Window width|00281052 DS Rescale intercept|00281053 DS Rescale slope|00282110 CS Lossy compression|00321032 PN Requesting physician|00321033 LO Requesting service|00321060 LO Requested procedure|00324000 LT Study comments|00380010 LO Admission ID|00380500 LO Patient state|00400254 LO Performed procedure|00401001 SH Requested procedure ID|7FE00010 OW Image';
+  const Kind = { Ok: 0, NotDicom: 1, CutOff: 2, Damaged: 3, NoAccess: 4, Empty: 5, Zip: 6, Clash: 7, Held: 8 };   // Clash: another image has the same ID but other content. Held: a part of the image was missing and has been filled out
+  const PLAIN = new Set(['1.2.840.10008.1.2', '1.2.840.10008.1.2.1', '1.2.840.10008.1.2.2']), FIRST = 16 * 1024, MAXHEAD = 512 * 1024 * 1024, UNKNOWN = 0xFFFFFFFF;
+  const TABLE = '00020010 UI Transfer syntax|00080005 CS Character set|00080008 CS Image type|00080012 DA Instance creation date|00080013 TM Instance creation time|00080016 UI SOP class|00080018 UI SOP instance UID|00080020 DA Study date|00080021 DA Series date|00080022 DA Acquisition date|00080023 DA Content date|00080030 TM Study time|00080031 TM Series time|00080032 TM Acquisition time|00080033 TM Content time|00080050 SH Accession number|00080060 CS Modality|00080064 CS Conversion type|00080068 CS Presentation intent|00080070 LO Manufacturer|00080080 LO Clinic name (institution)|00080081 ST Clinic address|00080090 PN Referring vet|00081010 SH Station|00081030 LO Study description|0008103E LO Series description|00081040 LO Department|00081048 PN Physician of record|00081050 PN Performing physician|00081060 PN Reading physician|00081070 PN Operator|00081090 LO Model|00100010 PN Patient name|00100020 LO Patient ID|00100021 LO Issuer of patient ID|00100030 DA Birth date|00100032 TM Birth time|00100040 CS Sex|00101000 LO Other patient IDs|00101001 PN Other patient names|00101010 AS Age|00101020 DS Size|00101030 DS Weight|00101040 LO Address|00102154 SH Phone|00102160 SH Ethnic group|00102201 LO Species|00102203 CS Neutered|00102292 LO Breed|00102297 PN Owner|00102298 CS Owner role|00104000 LT Patient comments|00120063 LO De-identification method|00180015 CS Body part|00180050 DS Slice thickness|00180060 DS KVP|00181000 LO Serial number|00181020 LO Software version|00181030 LO Protocol|00185100 CS Patient position|00185101 CS View position|0020000D UI Study instance UID|0020000E UI Series instance UID|00200010 SH Study ID|00200011 IS Series number|00200012 IS Acquisition number|00200013 IS Image number|00200020 CS Patient orientation|00200060 CS Laterality|00201206 IS Series in study|00201208 IS Images in study|00201209 IS Images in series|00204000 LT Image comments|00280002 US Samples per pixel|00280004 CS Photometric interpretation|00280008 IS Number of frames|00280010 US Rows|00280011 US Columns|00280030 DS Pixel spacing|00280100 US Bits allocated|00280101 US Bits stored|00280102 US High bit|00280103 US Pixel representation|00281050 DS Window center|00281051 DS Window width|00281052 DS Rescale intercept|00281053 DS Rescale slope|00282110 CS Lossy compression|00321032 PN Requesting physician|00321033 LO Requesting service|00321060 LO Requested procedure|00324000 LT Study comments|00380010 LO Admission ID|00380500 LO Patient state|00400254 LO Performed procedure|00401001 SH Requested procedure ID|7FE00010 OW Image';
   const DICT = new Map(); for (const s of TABLE.split('|')) DICT.set(parseInt(s.slice(0, 8), 16), [s.slice(9, 11), s.slice(12)]);
   // Tags that are kept for every file after a scan
   const META = [0x00020010, 0x00080005, 0x00080016, 0x00080020, 0x00080050, 0x00080060, 0x00080070, 0x00080080, 0x00081010, 0x00081030, 0x0008103E, 0x00100010, 0x00100020, 0x00100030, 0x00100040, 0x00102201, 0x00102297, 0x0020000D, 0x0020000E];
@@ -69,8 +69,27 @@ function DicomEngine() {
   const after = (t, p) => { let q = p; while (q < t.length && !t[q]) q++; const g = t[p] | t[p + 1] << 8; return q === t.length || (t.length - p >= 8 && g >= 0x7FE0 && g !== 0xFFFE); };
   async function flow(bytes, through, most) {
     const src = new Blob([bytes]).stream().pipeThrough(through).getReader(), parts = []; let n = 0;
-    while (true) { const { done, value } = await src.read(); if (done) break; n += value.length; if (n > (most || MAXHEAD)) { src.cancel().catch(() => { }); throw new Error('too large'); } parts.push(value); }
+    while (true) { const { done, value } = await src.read(); if (done) break; n += value.length; if (n > (most || MAXHEAD)) { src.cancel().catch(() => { }); throw Object.assign(new Error('too large'), { packed: true }); } parts.push(value); }
     const o = new Uint8Array(n); let at = 0; for (const x of parts) { o.set(x, at); at += x.length; } return o;
+  }
+
+  // Unpacks deflate and says how much of the input was used, for files where something follows the compressed part. null = the input ends too early
+  function unpack(b) {
+    const END = {}, wrong = () => { throw Object.assign(new Error('damaged'), { packed: true }); }; let p = 0, hold = 0, have = 0, n = 0, o = new Uint8Array(Math.max(65536, b.length * 4));
+    const take = c => { while (have < c) { if (p >= b.length) throw END; hold |= b[p++] << have; have += 8; } const v = hold & (1 << c) - 1; hold >>>= c; have -= c; return v; }, room = c => { if (n + c > MAXHEAD) wrong(); if (n + c > o.length) { const x = new Uint8Array(Math.max(n + c, o.length * 2)); x.set(o); o = x; } };
+    const tree = l => { const count = new Uint16Array(16), at = new Uint16Array(16), sym = new Uint16Array(l.length); let left = 1; for (const x of l) count[x]++; count[0] = 0; for (let i = 1; i < 16; i++) { left = left * 2 - count[i]; if (left < 0) wrong(); at[i] = at[i - 1] + count[i - 1]; } l.forEach((x, i) => { if (x) sym[at[x]++] = i; }); return { count, sym }; };
+    const read = t => { let code = 0, first = 0, at = 0; for (let i = 1; i < 16; i++) { code |= take(1); const c = t.count[i]; if (code - c < first) return t.sym[at + code - first]; at += c; first = first + c << 1; code <<= 1; } return wrong(); };
+    const L = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], X = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0], F = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    try {
+      for (let last = 0; !last;) {
+        last = take(1); const how = take(2); let a, d; if (how === 3) wrong(); if (how === 0) { hold = have = 0; if (p + 4 > b.length) return null; const c = b[p] | b[p + 1] << 8; if ((c ^ 0xFFFF) !== (b[p + 2] | b[p + 3] << 8)) wrong(); p += 4; if (p + c > b.length) return null; room(c); o.set(b.subarray(p, p + c), n); n += c; p += c; continue; }
+        if (how === 1) { a = tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); d = tree(new Array(30).fill(5)); } else {
+          const nl = take(5) + 257, nd = take(5) + 1, nc = take(4) + 4, l = new Array(19).fill(0); if (nl > 286 || nd > 30) wrong(); for (let i = 0; i < nc; i++) l[[16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15][i]] = take(3); const t = tree(l), all = [];
+          while (all.length < nl + nd) { const s = read(t); if (s < 16) all.push(s); else { let v = 0, c; if (s === 16) { if (!all.length) wrong(); v = all[all.length - 1]; c = 3 + take(2); } else c = s === 17 ? 3 + take(3) : 11 + take(7); if (all.length + c > nl + nd) wrong(); while (c--) all.push(v); } } if (!all[256]) wrong(); a = tree(all.slice(0, nl)); d = tree(all.slice(nl));
+        }
+        while (true) { let s = read(a); if (s === 256) break; if (s < 256) { room(1); o[n++] = s; continue; } s -= 257; if (s > 28) wrong(); const len = L[s] + take(X[s]), k = read(d); if (k > 29) wrong(); const far = F[k] + take(k < 4 ? 0 : (k >> 1) - 1); if (far > n) wrong(); room(len); for (let i = 0; i < len; i++, n++) o[n] = o[n - far]; }
+      }
+    } catch (e) { if (e === END) return null; throw e; } return { out: o.slice(0, n), used: p };
   }
 
   // The tags of one file, never the image
@@ -84,12 +103,12 @@ function DicomEngine() {
         this.B = await read(0, Math.min(FIRST, len)); this.N = this.B.length;
         while (true) {
           this.need = 0; let k = this.parse();
-          if (k === -1) { k = Kind.Damaged; try { await this.inflate(); k = this.parse(true); if (this.need) { this.why = 'The file is cut off'; k = Kind.CutOff; } } catch { this.why = 'The compressed tags are cut off or damaged'; this.E = []; k = Kind.Damaged; } return this.kind = k; }
+          if (k === -1) { this.E = []; if (!await this.inflate()) return this.bad(Kind.CutOff, 'The file is cut off: the end of its compressed data is missing'); k = this.parse(true); return this.need ? this.bad(Kind.CutOff, 'The file is cut off') : this.kind = k; }
           if (!this.need) return this.kind = k; if (this.N >= len) return this.bad(Kind.CutOff, 'The file is cut off');
           const want = Math.min(len, Math.max(this.need + 16384, this.N * 2)); if (want > MAXHEAD) return this.bad(Kind.Damaged, 'The header is too large');
           const more = await read(this.N, want); if (!more.length) return this.bad(Kind.CutOff, 'The file is cut off'); const b = new Uint8Array(this.N + more.length); b.set(this.B); b.set(more, this.N); this.B = b; this.N = b.length;
         }
-      } catch (e) { this.E = []; return e instanceof RangeError || e instanceof TypeError ? this.bad(Kind.Damaged, STRANGE) : this.bad(Kind.NoAccess, e && e.name === 'NotFoundError' ? 'The file is gone' : 'The file cannot be read'); }
+      } catch (e) { this.E = []; return e instanceof RangeError || e instanceof TypeError || e.packed ? this.bad(Kind.Damaged, STRANGE) : this.bad(Kind.NoAccess, e && e.name === 'NotFoundError' ? 'The file is gone' : 'The file cannot be read'); }
     }
     bad(k, w) { this.why = w; return this.kind = k; }
     u16(p) { const b = this.B; return this.big ? b[p] << 8 | b[p + 1] : b[p] | b[p + 1] << 8; }
@@ -117,7 +136,7 @@ function DicomEngine() {
     parse(inflated) {
       const b = this.B; let p = 0, e; const more = Kind.CutOff; this.E = []; this.big = this.unordered = this.guessed = false;
       if (!inflated) {
-        this.ts = ''; this.hasMeta = this.N >= 132 && b[128] === 0x44 && b[129] === 0x49 && b[130] === 0x43 && b[131] === 0x4D;   // first, because the 128 bytes before it may be anything
+        this.ts = ''; this.hasMeta = false; if (this.N >= 4 && b[0] === 0x44 && b[1] === 0x49 && b[2] === 0x43 && b[3] === 0x4D) return this.bad(Kind.Damaged, 'The first part of the file header is missing'); this.hasMeta = this.N >= 132 && b[128] === 0x44 && b[129] === 0x49 && b[130] === 0x43 && b[131] === 0x4D;   // first, because the 128 bytes before it may be anything
         if (!this.hasMeta && this.N >= 4 && b[0] === 0x50 && b[1] === 0x4B && b[2] === 3 && b[3] === 4) return this.bad(Kind.Zip, 'Zip archive');
         if (this.hasMeta) p = 132; else {
           const no = () => this.bad(Kind.NotDicom, 'Not a DICOM file'); if (this.N < 16) return no(); const g = b[0] | b[1] << 8, el = b[2] | b[3] << 8; if (g !== 2 && g !== 8) return no(); const vr = up(b[4]) && up(b[5]);
@@ -143,7 +162,7 @@ function DicomEngine() {
         e = this.read(p, this.explicit); if (e === null) return more; if (!e) return after();
         if (e.tag === 0 && e.len === 0) { if (len - p > 4096 && !this.deflated) return this.bad(Kind.Damaged, 'The rest of the file is empty after ' + show(prev)); break; } if (e.tag <= prev) { if (group(e.tag) < 8) return after(); this.unordered = true; } prev = e.tag;
         if (e.tag === 0x7FE00010 || e.tag === 0x7FE00008 || e.tag === 0x7FE00009) {
-          this.pixelPos = e.val; this.pixelLen = e.len; e.end = e.val; this.E.push(e); if (e.len === UNKNOWN && !this.ownTs) { this.guessed = true; return this.bad(Kind.Damaged, 'The image is compressed, but the file does not say how (no transfer syntax)'); }
+          this.pixelPos = e.val; this.pixelLen = e.len; e.end = e.val; this.E.push(e); if (e.len === UNKNOWN && (!this.ownTs || PLAIN.has(this.ownTs))) { this.guessed = true; return this.bad(Kind.Damaged, this.ownTs ? 'The image is compressed, but the file header says that it is not' : 'The image is compressed, but the file does not say how (no transfer syntax)'); }
           if (e.len !== UNKNOWN && e.val + e.len > len + 1) return this.bad(Kind.CutOff, 'The image is cut off: ' + missing(e.val + e.len - len) + ' bytes are missing'); if (e.len === UNKNOWN && len - e.val < 16) return this.bad(Kind.CutOff, 'The image is cut off'); break;
         }
         if (e.len === UNKNOWN) {
@@ -155,10 +174,12 @@ function DicomEngine() {
       return this.E.length ? Kind.Ok : this.bad(Kind.Damaged, 'The file has no tags');
     }
     async inflate() {
-      const raw = this.B.slice(0, this.dataStart); let part = this.B.subarray(this.dataStart, this.N), o;
-      // One zero may be added after the compressed part to make its length even. Browsers do not accept it
-      try { o = await flow(part, new DecompressionStream('deflate-raw')); } catch (e) { if (!part.length || part[part.length - 1]) throw e; o = await flow(part.subarray(0, -1), new DecompressionStream('deflate-raw')); }
-      this.raw = raw; this.B = o; this.N = this.fileLen = o.length; this.deflated = true;
+      const raw = this.B.slice(0, this.dataStart), part = this.B.subarray(this.dataStart, this.N), len = part.length, most = e => { if (e.packed) throw e; }; let end = len, o; while (end && !part[end - 1]) end--;
+      // One zero may be added after the compressed part to make its length even. Browsers do not accept it, nor anything else that follows
+      if (len - end < 4) { try { o = await flow(part, new DecompressionStream('deflate-raw')); } catch (e) { most(e); if (end < len) try { o = await flow(part.subarray(0, -1), new DecompressionStream('deflate-raw')); } catch (x) { most(x); } } }
+      // Zeros at the end may also be what was never written of a file that is cut off. Data that ends before them is whole
+      if (!o) { const r = unpack(len - end < 4 ? part : part.subarray(0, end)); if (!r || (r.used > end && r.used < len - 1)) return false; o = r.out; }
+      this.raw = raw; this.B = o; this.N = this.fileLen = o.length; return this.deflated = true;
     }
     // After load: is the end of a compressed image there? One small read at the end of the file is nearly always enough
     async checkEnd(read) {
@@ -213,6 +234,8 @@ function DicomEngine() {
     meta() { return META.map((t, i) => i ? this.str(t) : this.ts); }
     // Problems that only show when the whole header is known
     verdict() { if (this.kind !== Kind.Ok) return; const i = this.find(0x00080018); if (i < 0 || !this.sop()) this.bad(Kind.Damaged, 'The image has no ID (SOP Instance UID)'); else if (this.pixelPos < 0 && this.find(0x00080060) < 0) this.bad(Kind.Damaged, 'The file has neither image nor modality'); }
+    // The Windows program writes this in images where it has filled out a part that was missing
+    partial() { if (this.kind === Kind.Ok && this.str(0x00204000).startsWith('INCOMPLETE IMAGE')) this.bad(Kind.Held, 'Part of the image is missing and was filled out. It is not used until you allow it'); }
     sop() { const i = this.find(0x00080018); if (i < 0) return ''; const e = this.E[i]; let z = e.end; while (z > e.val && (this.B[z - 1] === 0 || this.B[z - 1] === 32)) z--; return Latin.read(this.B, e.val, z); }
   }
 
@@ -224,6 +247,15 @@ function DicomEngine() {
       case 'trim': return v.replace(/\s+/g, ' ').trim(); case 'map': return r.value.has(v) ? r.value.get(v) : v;
     } return v;
   }
+  // The corrections of one more run on top of the earlier ones: { names: Map from the name in the file to the clinic, rules }. Copies are always made from the originals with all of them, and the newest wins
+  // names of the new ones: a clinic that is the same as the name takes an earlier link away
+  const NONE = { names: new Map(), rules: [] }, idOf = r => [r.tag, r.how, r.find || '', r.how === 'map' ? [...r.value].join('\x1F') : r.value || ''].join('\x1E');
+  function merge(old, more) {
+    const names = new Map(old.names); let rules = [...old.rules]; for (const [k, v] of more.names || []) if (k === v) names.delete(k); else names.set(k, v);
+    for (const r of more.rules || []) { const id = idOf(r); rules = rules.filter(x => idOf(x) !== id && !((r.how === 'set' || r.how === 'empty') && x.tag === r.tag)); if (r.how === 'map') rules = rules.map(x => x.how === 'map' && x.tag === r.tag ? { ...x, value: new Map([...x.value].filter(([k]) => !r.value.has(k))) } : x).filter(x => x.how !== 'map' || x.value.size); rules.push(r); } return { names, rules };
+  }
+  // The rules for one file. typed: Map from tag to value from the tag editor, which wins
+  const rulesOf = (fix, typed) => [...fix.names.size ? [{ tag: 0x00080080, how: 'map', value: fix.names }] : [], ...fix.rules].filter(r => !typed || !typed.has(r.tag)).concat(typed ? [...typed].map(([tag, value]) => ({ tag, how: 'set', find: '', value })) : []);
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   // Part of the old text is kept, so it must have been understood completely
   function readable(h, i, old) { const e = h.E[i], b = h.B; let p = e.val, q = e.end, high = false; for (let k = p; k < q; k++) if (b[k] > 126) high = true; if (!high) return true; while (q > p && (b[q - 1] === 0 || b[q - 1] === 32)) q--; while (p < q && (b[p] === 0 || b[p] === 32)) p++; const w = h.charset().write(old); return !!w && same(w, b.subarray(p, q)); }
@@ -291,15 +323,22 @@ function DicomEngine() {
   }
   // Where a file in an archive ends up below the folder. Never outside it. The extension is kept when the name is long
   function inside(full) { const x = full.split(/[/\\]/).filter(y => { y = y.trim(); return y && y !== '.' && y !== '..'; }); return x.map((s, i) => { let ext = ''; const d = s.lastIndexOf('.'); if (i === x.length - 1 && s.length > 180 && d > 0 && s.length - d <= 12) { ext = safe(s.slice(d + 1), 12); if (ext) ext = '.' + ext; s = s.slice(0, d); } return (safe(s, 180) || '_') + ext; }); }
-  function level(m, l, clinic) {
-    let v = ''; const d = m[3];
-    switch (l) { case 'Clinic': v = clinic.has(m[7]) ? clinic.get(m[7]) : m[7]; break; case 'Patient ID': v = m[12]; break; case 'Patient': v = (m[11] + ' ' + m[12]).trim(); break; case 'Year': v = d.length >= 4 ? d.slice(0, 4) : ''; break; case 'Study date': v = d.length === 8 ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : d; break; case 'Modality': v = m[5]; break; case 'Study': v = m[17]; break; case 'Series': v = m[18]; break; }
-    return safe(v) || 'Unknown ' + l.toLowerCase();
+  // clinic: the name of the clinic. mixed: patient IDs, see mixedIds
+  function level(m, l, clinic, mixed) {
+    let v = '', d = m[3].trim(); const id = m[12].trim(), name = m[11].trim(); if (/^.{4}\..{2}\../.test(d) && d.length === 10) d = d.replace(/\./g, ''); if (/^\d{8}$/.test(d)) d = d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6);
+    switch (l) { case 'Clinic': v = clinic; break; case 'Patient ID': v = id; break; case 'Patient': v = !name ? id : !id ? name + ' (no ID)' : name + ' ' + id; break; case 'Year': v = d.length >= 4 ? d.slice(0, 4) : ''; break; case 'Study date': v = d; break; case 'Modality': v = m[5]; break; case 'Study': v = m[17]; break; case 'Series': v = m[18]; break; }
+    v = v.trim(); let s = safe(v); if (!s && !v) return 'Unknown ' + (l === 'Year' || l === 'Study date' ? 'date' : l[0].toLowerCase() + l.slice(1));
+    // Two patients can have the same name when signs that Windows does not allow are replaced: A/1 and A:1. Then the folder also gets a number made from the whole value, the same every time
+    if ((l === 'Patient ID' || l === 'Patient') && (s !== v || (l === 'Patient' && id.includes(' ')) || (mixed && mixed.has(id.toUpperCase())))) s += '~' + (key(v) & 0xFFFFFFFFn).toString(16).padStart(8, '0'); return s || '_';
   }
-  const folder = (m, levels, clinic) => levels.map(l => level(m, l, clinic));
+  const key = s => { const M = 0xFFFFFFFFFFFFFFFFn, C = 0xD6E8FEB86659FD93n; let y = 0x9E3779B97F4A7C15n; for (let i = 0; i < s.length; i++) { y = (y + BigInt(s.charCodeAt(i) + 1)) * C & M; y ^= y >> 32n; } y = (y + 65537n) * C & M; return y ^ y >> 29n; };
+  // Windows does not see the difference between ab1 and AB1, but they are two patients
+  function mixedIds(ids) { const first = new Map(), o = new Set(); for (const s of ids) { if (!/\p{L}/u.test(s)) continue; const u = s.toUpperCase(), a = first.get(u); if (a === undefined) first.set(u, s); else if (a !== s) o.add(u); } return o; }
+  const folder = (m, levels, clinic, mixed) => levels.map(l => level(m, l, clinic, mixed));
 
   // ---- clinic names that belong together
-  const NEAR = 0.82, norm = s => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{Nd}]/gu, '');
+  // A translation of Likeness and Names in the Windows program. Names are compared word by word. A place or another word of its own counts three times as much as words like clinic
+  const fold = s => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{Nd}]/gu, '').replace(/ø/g, 'o').replace(/æ/g, 'a');
   // The numbers in a name, in order and without zeros first: "Klinik 01" gives 1, "Klinik 1.2" gives 1.2
   const DIGIT = /^\p{Nd}$/u, ascii10 = d => [...d].map(c => { if (c <= '9') return c; let k = c.codePointAt(0), n = 0; while (DIGIT.test(String.fromCodePoint(--k))) n++; return n % 10; }).join(''), numbers = s => (s.normalize('NFKD').match(/\p{Nd}+/gu) || []).map(d => ascii10(d).replace(/^0+(?=.)/, '')).join('.');
   // The last word when it is a single letter, like b in "Klinik Nord B", otherwise ""
@@ -308,23 +347,85 @@ function DicomEngine() {
   const mark = s => numbers(s) + '/' + letter(s);
   // Only upper and lower case and extra spaces may differ. Everything else, like "Klinik 12" and "Klinik 1.2", can be another clinic
   const strict = s => s.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
-  // Which letters a name has, as 64 bits. Names that share too few cannot be alike, so they are not compared
+  // Which letters a word has, as 64 bits. Words that share too few cannot be alike, so they are not compared
   function letters(s) { let a = 0, b = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i), k = c < 128 ? c & 63 : c * 31 & 63; if (k < 32) a |= 1 << k; else b |= 1 << k - 32; } return [a, b]; }
-  const bits = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return Math.imul(v + (v >>> 4) & 0x0F0F0F0F, 0x01010101) >>> 24; };
-  // How alike two names are, 0 when it is less than NEAR
-  let P = new Int32Array(64), Q = new Int32Array(64);
-  function like(a, b) {
-    const s = Math.min(a.length, b.length), l = Math.max(a.length, b.length); if (!s) return 0; if (s >= 7 && (a.length < b.length ? b.startsWith(a) : a.startsWith(b))) return 0.9; const far = Math.floor((1 - NEAR) * l + 1e-9); if (l - s > far) return 0; if (P.length <= b.length) { P = new Int32Array(b.length + 64); Q = new Int32Array(b.length + 64); } let p = P, q = Q; for (let j = 0; j <= b.length; j++) p[j] = j;
-    for (let i = 1; i <= a.length; i++) { const from = Math.max(1, i - far), to = Math.min(b.length, i + far); let least = 1e9; q[from - 1] = from === 1 ? i : 9999; for (let j = from; j <= to; j++) { const v = Math.min(Math.min(q[j - 1], j === i + far ? 9999 : p[j]) + 1, p[j - 1] + (a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1)); q[j] = v; if (v < least) least = v; } if (least > far) return 0; [p, q] = [q, p]; }
-    const r = 1 - p[b.length] / l; return r >= NEAR ? r : 0;
+  const bits = v => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return Math.imul(v + (v >>> 4) & 0x0F0F0F0F, 0x01010101) >>> 24; }, apart = (x, y) => bits(x.has[0] ^ y.has[0]) + bits(x.has[1] ^ y.has[1]);
+  const COMMON = /^((region|reg|sma|hus|stor)*djurs?(klin.*|kl|sj|sjh|sju.*|vard.*|mott.*|dokt.*|halso.*|vet.*|prakt.*|spec.*|amb.*|hosp.*)?|hast(en|ar|s)?(klin.*|kl|sj|sju.*|vard.*|mott.*)?|vets?|veter.*|vet(klin|mott|prakt|hosp|sta).*|klin|klinik.*|kl|clin|clinic.*|mott|mottag.*|sjukhus.*|hosp.*|animals?|pets?|equine|small|large|practice|centre|center|centrum|region.*|reg|distrikt.*|rontgen.*|xray|radiolog.*|department|dept|avd|avdelning.*|and|och|the|of|i|vid|at|for|group|gruppen|services?|care|surgery|referrals?)$/;
+  const FORMS = new Set(['ab', 'hb', 'kb', 'inc', 'ltd', 'llc', 'as', 'oy', 'aps', 'gmbh']), SHORT = [['kl', 'klinik'], ['klin', 'klinik'], ['clin', 'clinic'], ['sj', 'sjukhus'], ['sjh', 'sjukhus'], ['sjukh', 'sjukhus'], ['mott', 'mottagning'], ['hosp', 'hospital'], ['vet', 'veterinär'], ['vet', 'veterinary'], ['avd', 'avdelning'], ['dept', 'department']];
+  // Letters that are wrong. Two that have changed places count as one. Stops at 3
+  let D0 = [], D1 = [], D2 = [];
+  function typos(a, b) {
+    const n = b.length; if (Math.abs(a.length - n) > 2) return 3; for (let j = 0; j <= n; j++) D1[j] = j;
+    for (let i = 1; i <= a.length; i++) { D2[0] = i; let least = i; for (let j = 1; j <= n; j++) { let v = Math.min(Math.min(D1[j], D2[j - 1]) + 1, D1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, D0[j - 2] + 1); D2[j] = v; if (v < least) least = v; } if (least > 2) return 3; const t = D0; D0 = D1; D1 = D2; D2 = t; }
+    return Math.min(3, D1[n]);
   }
-  // rows: [{ name, files }], the most common first. known: Map from name to clinic. Gives each row clinic and how: Linked, Suggestion or ""
-  function suggest(rows, known = new Map()) {
-    const main = new Map(), exact = new Map(), equal = new Map(), add = (name, v) => { const n = norm(name), d = mark(name), k = d + '|' + n; if (n && !exact.has(k)) { exact.set(k, v); let l = main.get(d); if (!l) main.set(d, l = []); l.push([n, v, letters(n)]); } }, put = (a, v) => { a = strict(a); if (a && !equal.has(a)) equal.set(a, v); }; for (const [k, v] of known) { put(k, v); put(v, v); add(k, v); add(v, v); }
+  const allowed = n => n < 5 ? 0 : n < 8 ? 1 : 2, RING = 1, SHORTER = 2, TYPO = 4, WEAK = 8, FROM = 0.78;   // WEAK: another place, perhaps
+  // A sign that may stand for a letter that was lost, such as ? in H?lsta, which is one of two places
+  const oddSign = s => /[^\p{L}\p{Nd}\s\p{Mn}\uD800-\uDBFF.,;:\-/&+()[\]'"’´`–]/u.test(s), shortFor = (a, b) => { if (a.length > b.length) [a, b] = [b, a]; return SHORT.some(([s, f]) => a.endsWith(s) && b.endsWith(f) && a.slice(0, -s.length) === b.slice(0, -f.length)); };
+  // The only thing that is ticked from the beginning: the same name in another writing. Capitals, spaces, signs, the order of the words and known short forms may differ, nothing else.
+  // Solberg and Solberga, or two names where one has another word, can be two clinics however alike they are
+  function certain(a, b) {
+    if (a.mark !== b.mark || a.letters <= 2 || b.letters <= 2) return false; if (a.low === b.low) return true; if (oddSign(a.name) || oddSign(b.name)) return false; if (a.flat === b.flat) return true; if (a.W.length !== b.W.length) return false;
+    const used = [], left = []; for (const x of a.W) { const k = b.W.findIndex((y, j) => !used[j] && y === x); if (k < 0) left.push(x); else used[k] = true; } for (const x of left) { const k = b.W.findIndex((y, j) => !used[j] && x.common && y.common && shortFor(x.T, y.T)); if (k < 0) return false; used[k] = true; } return true;
+  }
+  function pair(x, y) {
+    if (x === y) return [1, 0]; if (x.number || y.number || x.form || y.form) return [0, 0]; const a = x.F, b = y.F, n = Math.min(a.length, b.length); if (a === b) return [1, RING];
+    if (x.common === y.common && n >= (x.common ? 2 : 4) && (a.length < b.length ? b.startsWith(a) : a.startsWith(b))) return [x.common ? 0.98 : 0.96, SHORTER | (x.common || n >= 6 ? 0 : WEAK)]; if (n < 4) return [0, 0]; const k = typos(a, b); if (k > allowed(Math.max(a.length, b.length))) return [0, 0]; return [1 - 0.05 * k, TYPO | (x.common || y.common ? 0 : WEAK)];
+  }
+  // How alike two names are, from 0 to 1, what differs, and if it is certain. Names with different numbers or another lone last letter are never alike
+  function score(a, b) {
+    const no = [0, '', false], A = a.W, B = b.W; if (a.mark !== b.mark || !A.length || !B.length) return no; if (a.low === b.low) return [1, a.name === b.name ? '' : a.name.toLowerCase() === b.name.toLowerCase() ? 'Capitals' : 'Spaces', true]; const same0 = certain(a, b);
+    if (a.fold === b.fold) return [0.98, a.flat !== b.flat ? 'å ä ö' : A.length !== B.length ? 'Spaces' : 'Punctuation', same0];
+    const to = A.map(() => -1), used = B.map(() => false); let hit = 0, sum = 0, kinds = 0, key = false, same = true; A.forEach((x, i) => { const j = B.findIndex((y, k) => !used[k] && y === x); if (j < 0) return; used[j] = true; to[i] = j; hit += 2 * x.weight; sum += 2 * x.weight; if (x.key && x.T.length > 1) key = true; });
+    A.forEach((x, i) => { if (to[i] >= 0) return; let top = 0, at = -1, how = 0; B.forEach((y, j) => { if (used[j]) return; const [v, h] = pair(x, y); if (v > top) { top = v; at = j; how = h; } }); if (at < 0) return; used[at] = true; to[i] = at; const w = 2 * Math.min(x.weight, B[at].weight); hit += top * w; sum += w; kinds |= how; same = false; if (x.key && B[at].key) key = true; });
+    let restA = false, restB = false, keyLeft = false; A.forEach((x, i) => { if (to[i] < 0 && !x.form) { restA = true; sum += x.alone; if (x.key) keyLeft = true; } }); B.forEach((x, j) => { if (!used[j] && !x.form) { restB = true; sum += x.alone; if (x.key) keyLeft = true; } });
+    if (!sum) return no; let s = hit / sum; if (same && !restA && !restB) return [0.97, used.includes(false) ? 'Missing word' : to.includes(-1) ? 'Extra word' : 'Punctuation', same0]; let split = false;
+    // "Vet. klin." against "Veterinarkliniken": one word written as two
+    if (s < 0.9 && A.length !== B.length && key && !keyLeft) { const c1 = (A.length > B.length ? A : B).filter(w => w.common), c2 = (A.length > B.length ? B : A).filter(w => w.common); if (c2.length === 1 && c1.length > 1 && c1.every(w => w.F.length > 1 && c2[0].F.includes(w.F))) { s = 0.94; split = true; kinds = kinds & ~TYPO | SHORTER; restA = restB = false; } }
+    if (key && restA !== restB && s < 0.8 && !(kinds & WEAK)) s = 0.8;   // everything in one of the names is also in the other one
+    if (s < 0.9 && A.length !== B.length && Math.min(a.fold.length, b.fold.length) >= 10 && typos(a.fold, b.fold) < 2) return [0.93, 'Spaces', false]; if (!key && !split) s *= 0.6; if (a.letters <= 2 || b.letters <= 2) return no;
+    const l = []; if (restA && restB) l.push('Other words'); else if (restB) l.push('Missing word'); else if (restA) l.push('Extra word'); if (kinds & TYPO) l.push('Misspelling'); if (kinds & SHORTER) l.push('Abbreviation'); if (!l.length && kinds & RING) l.push('å ä ö'); return [Math.min(s, 0.96), !l.length ? 'Alike' : l[0] + (l.length > 1 ? ', ' + l[1].toLowerCase() : ''), same0];
+  }
+  // The best spelled name has small and capital letters, letters with rings and dots, whole words and no signs
+  const nice = s => (/[À-ɏ]/.test(s.replace(/[×÷]/g, '')) ? 4 : 0) + (s !== s.toUpperCase() && s !== s.toLowerCase() ? 5 : 0) - (/[.?_\uFFFD]|  /.test(s) ? 4 : 0) + (s.trim().includes(' ') ? 3 : 0) + (/klinik|sjukhus|mottagning|hospital|clinic|veterin/i.test(s) ? 2 : 0);
+  // rows: [{ name, files }], the most common first. known: Map from name to clinic, '' = the user has said that the name is a clinic of its own. fixed: clinics that are never replaced by a better spelled name.
+  // Gives each row clinic, how (Linked, Chosen, Suggestion, Apart or ''), why and sure. Names that only differ in case and extra spaces are linked, others are only suggested
+  function suggest(rows, known = new Map(), fixed = new Set()) {
+    const words = new Map(), split = new Map(), set = (r, clinic, how, why = '', sure = false) => { r.clinic = clinic; r.how = how; r.why = why; r.sure = sure; };
+    const word = (t, number) => { let w = words.get(t); if (!w) { const F = fold(t), form = !number && FORMS.has(t); words.set(t, w = { T: t, F, number, form, common: !number && !form && COMMON.test(F), has: letters(F), chain: false, key: false, near: null, in: [], with: null }); } return w; };
+    const of = name => { let p = split.get(name); if (p) return p; const W = []; let flat = '', n = 0; for (const [t] of name.normalize('NFC').toLowerCase().matchAll(/\p{Nd}+|\p{L}+/gu)) { flat += t; const d = DIGIT.test(t[0]); if (!d) n += t.length; W.push(word(d ? t.replace(/^0+(?=.)/, '') : t, d)); } split.set(name, p = { name, low: strict(name), flat, fold: fold(name), mark: mark(name), W, letters: n, key: false }); return p; };
+    const part = n => n.includes('\x1F');   // a part of a name that was divided in the Windows program
+    for (const [k, v] of known) { if (!part(k)) of(k); of(v); } for (const r of rows) { of(r.name); of(r.name.trim()); }
+    // A word that stands together with many different words of their own is the name of a chain or a large town and says little. A misspelled word like clinic is still such a word
+    for (const p of split.values()) for (const a of p.W) { if (a.common || a.number || a.form || a.T.length < 2) continue; if (!a.with) a.with = new Set(); if (a.with.size < 6) for (const b of p.W) if (b !== a && !b.common && !b.number && !b.form && b.T.length > 2 && typos(a.F, b.F) > 2) a.with.add(b); }
+    const usual = [...words.values()].filter(w => w.common && w.F.length >= 6); for (const w of words.values()) { if (w.common || w.number || w.form || w.F.length < 6) continue; w.common = usual.some(x => { const few = Math.max(w.F.length, x.F.length) < 9 ? 1 : 2; return Math.abs(x.F.length - w.F.length) <= few && apart(x, w) <= 2 * few && typos(w.F, x.F) <= few; }); }
+    for (const w of words.values()) { w.chain = !!w.with && w.with.size >= 6; w.with = null; w.key = !w.common && !w.number && !w.form && !w.chain; w.weight = w.form ? 0 : w.key && w.T.length > 1 ? 3 : 1; w.alone = w.chain ? 0.25 : w.weight; } for (const p of split.values()) p.key = p.W.some(w => w.key);
+    const S = [...words.values()].filter(w => w.key).sort((a, b) => a.F < b.F ? -1 : a.F > b.F ? 1 : 0), first = f => { let a = 0, z = S.length; while (a < z) { const m = a + z >> 1; if (S[m].F < f) a = m + 1; else z = m; } return a; }, byLength = []; for (const w of S) (byLength[w.F.length] = byLength[w.F.length] || []).push(w);
+    // Words that can mean the same as this one
+    const near = w => {
+      if (w.near) return w.near; const l = [], n = w.F.length; for (let i = first(w.F); i < S.length && (S[i].F === w.F || n >= 4 && S[i].F.startsWith(w.F)); i++) l.push(S[i]); for (let k = 4; k < n; k++) { const x = w.F.slice(0, k); for (let i = first(x); i < S.length && S[i].F === x; i++) l.push(S[i]); }
+      if (n >= 4) for (let k = Math.max(4, n - 2); k <= n + 2; k++) { const most = allowed(Math.max(k, n)); if (Math.abs(k - n) <= most) for (const x of byLength[k] || []) if (x.F !== w.F && apart(x, w) <= 2 * most && typos(w.F, x.F) <= most) l.push(x); } return w.near = l;
+    };
+    const exact = new Map(), equal = new Map(), plain = new Map(), mine = [], maybe = []; let round = 0; const id = p => p.fold + '\n' + p.mark;
+    const add = (name, clinic, root) => { const p = of(name), m = { p, clinic, root, round: 0, gone: false, in: [] }; if (!p.W.length) return m; if (!exact.has(id(p))) exact.set(id(p), m); if (p.letters <= 2) return m; if (p.key) { for (const w of p.W) if (w.key && w.in[w.in.length - 1] !== m) w.in.push(m); } else { const l = plain.get(p.mark); if (l) l.push(m); else plain.set(p.mark, [m]); } return m; };
+    const put = m => { if (m.p.low && !equal.has(m.p.low)) equal.set(m.p.low, m); }, each = (p, look) => { if (p.key) { for (const w of p.W) if (w.key) for (const n of near(w)) for (const m of n.in) look(m); } else for (const m of plain.get(p.mark) || []) look(m); };
+    // The clinic that a name looks most like. Certain ones go first
+    const best = (p, me, start) => { round++; if (me) me.round = round; let b = start || null; const look = m => { if (m.round === round || m.gone) return; m.round = round; if (m.p.mark !== p.mark) return; const [v, why, sure] = score(p, m.p); if (v >= FROM && (!b || (sure && !b.sure) || (sure === b.sure && v > b.v))) b = { m, v, why, sure }; }; if (me) { const h = exact.get(id(p)); if (h) look(h); } each(p, look); return b; };
+    for (const [k, c] of known) { if (!c) continue; const n = part(k) ? c : k; put(add(n, c, null)); if (c !== n) put(add(c, c, null)); }
     for (const r of rows) {
-      const set = (c, how) => { r.clinic = c; r.how = how; }; set('', ''); if (known.has(r.name)) { set(known.get(r.name), 'Linked'); continue; } if (!r.name) continue; const n = norm(r.name), d = mark(r.name), e = strict(r.name); if (equal.has(e)) { set(equal.get(e), 'Linked'); continue; } if (exact.has(d + '|' + n)) { set(exact.get(d + '|' + n), 'Suggestion'); continue; }
-      let top = 0, best = ''; const h = letters(n); for (const m of main.get(d) || []) { const l = Math.max(n.length, m[0].length), s = Math.min(n.length, m[0].length), far = Math.floor((1 - NEAR) * l + 1e-9); if (s < 7 && (l - s > far || bits(h[0] ^ m[2][0]) + bits(h[1] ^ m[2][1]) > 2 * far)) continue; const v = like(n, m[0]); if (v > top) { top = v; best = m[1]; } }
-      if (top > 0) set(best, 'Suggestion'); else { set(r.name.trim(), 'Linked'); add(r.name, r.name.trim()); put(r.name, r.name.trim()); }
+      set(r, '', ''); const n = r.name, own = n.trim(); if (known.has(n)) { const c = known.get(n); if (c) { set(r, c, 'Chosen'); continue; } if (n) { set(r, own, 'Apart'); add(n, own, null); continue; } } if (!n) continue; const p = of(n), eq = equal.get(p.low); if (eq) { set(r, eq.clinic, 'Linked'); if (eq.root) eq.in.push(r); continue; }
+      let b = null; const h = exact.get(id(p)); if (h) { const [v, why, sure] = score(p, h.p); if (v >= FROM) b = { m: h, v, why, sure }; } if (!(b && b.sure) && p.letters > 2) b = best(p, null, b); if (b && b.sure) { set(r, b.m.clinic, 'Suggestion', b.why, true); if (b.m.root) b.m.in.push(r); continue; }
+      set(r, own, 'Linked'); const m = add(n, own, r); if (p.low) equal.set(p.low, m); mine.push(m); if (b) maybe.push(m);
+    }
+    // What is unsure waits until the sure ones are done. A name that has names of its own, more than capitals and spaces, is a clinic and is only suggested to another one when a word is missing or extra
+    for (const m of maybe) {
+      const p = m.p, b = best(p, m); if (!b || (m.in.some(x => of(x.name).low !== p.low) && !b.sure && !/^(Missing|Extra) word/.test(b.why))) continue; const l = [...m.in, m.root], s = l.map(x => score(of(x.name), b.m.p)); if (fixed.has(m.clinic) || s.some(x => x[0] < FROM)) continue;
+      m.gone = true; l.forEach((x, i) => { set(x, b.m.clinic, 'Suggestion', s[i][1], s[i][2]); if (b.m.root) b.m.in.push(x); }); m.in = [];
+    }
+    // Names that belong together and have no clinic yet get the best spelled one as their clinic
+    for (const m of mine) {
+      if (m.gone || !m.in.length || fixed.has(m.clinic)) continue; let b = m.in.find(x => fixed.has(x.name.trim())); if (!b) { b = m.root; let n = nice(b.name); const pool = m.in.filter(x => certain(of(x.name), m.p)); for (const x of pool.length ? pool : m.in) { const k = nice(x.name); if (k > n) { n = k; b = x; } } } if (b === m.root) continue;
+      const c = b.name.trim(); for (const x of [...m.in, m.root]) { if (of(x.name).low === of(b.name).low) { set(x, c, 'Linked'); continue; } const [v, why, sure] = score(of(x.name), of(b.name)); set(x, c, 'Suggestion', why, sure && v >= FROM); }
     } return rows;
   }
 
@@ -383,6 +484,6 @@ function DicomEngine() {
     let a = 0x9E3779B9, b = 0x243F6A88, c = 0xB7E15162, d = 0xDEADBEEF; for (let i = 0; i < s.length; i++) { const k = s.charCodeAt(i); a = b ^ Math.imul(a ^ k, 597399067); b = c ^ Math.imul(b ^ k, 2869860233); c = d ^ Math.imul(c ^ k, 951274213); d = a ^ Math.imul(d ^ k, 2716044179); }
     a = Math.imul(c ^ a >>> 18, 597399067); b = Math.imul(d ^ b >>> 22, 2869860233); c = Math.imul(a ^ c >>> 17, 951274213); d = Math.imul(b ^ d >>> 19, 2716044179); a ^= b ^ c ^ d; return [a >>> 0, (b ^ a) >>> 0, (c ^ a) >>> 0, ((d ^ a) >>> 0) || 1];
   }
-  return { Kind, META, DICT, TABLE, MAXLEN, LEVELS, Head, apply, plan, build, check, locked, nameOf, dictVr, show, parseTag, safe, level, folder, suggest, table, hash, whole, verify, metaHeader, mayHeader, inside, contents, crc, xml, rowsOf, mergeRows, numbered };
+  return { NONE, merge, rulesOf, idOf, Kind, META, DICT, TABLE, MAXLEN, LEVELS, Head, apply, plan, build, check, locked, nameOf, dictVr, show, parseTag, safe, folder, mixedIds, suggest, table, hash, whole, verify, metaHeader, mayHeader, inside, contents, crc, xml, rowsOf, mergeRows, numbered };
 }
 if (typeof module !== 'undefined') module.exports = DicomEngine;

@@ -16,14 +16,15 @@
 <script src="app.js" defer></script>
 </head>
 <body>
-<button id="menubtn" aria-expanded="false" aria-controls="nav"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg><span id="menuname">Scan</span></button>
+<button id="menubtn" aria-expanded="false" aria-controls="nav"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg><span id="menuname">Overview</span></button>
 <nav id="nav" aria-label="Pages">
   <div id="navlist">
-    <button data-page="scan"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><span>Scan</span></button>
+    <button data-page="scan"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><span>Overview</span></button>
     <button data-page="clinics"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8.9 1.9a1.4 1.4 0 0 1 .9-.4h3.3a1.4 1.4 0 0 1 1.4 1.4v3.3a1.4 1.4 0 0 1-.4.9l-6.3 6.6a1.4 1.4 0 0 1-2 0L1.9 9.9a1.4 1.4 0 0 1 0-2zM11.6 4.35v.1"/></svg><span>Clinics</span></button>
     <button data-page="change"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2.4a1.8 1.8 0 0 1 2.6 2.6L5.2 13.4l-3.5 1 .9-3.6zM9.8 3.6l2.6 2.6"/></svg><span>Change tags</span></button>
     <button data-page="send"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.7 2.3 14.6 8 1.7 13.7 3.6 8zM3.6 8h6.6"/></svg><span>Send</span></button>
     <button data-page="verify"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8.6 6 11.8l7.2-7.4"/></svg><span>Verify</span></button>
+    <button data-page="finish"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6V4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM5.4 8.9l1.9 1.9 3.4-3.6"/></svg><span>Finish</span></button>
     <hr>
     <button id="nav-files-h" aria-controls="nav-files" aria-expanded="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6V3.5a1 1 0 0 1 1-1h3.2L7.2 4h6.3a1 1 0 0 1 1 1v1M1.5 6h13v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1zM5 13.5v-3h6v3"/></svg><span>Files</span><svg class="i fold" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></button>
     <div id="nav-files">
@@ -38,30 +39,29 @@
     <button data-page="log"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.5h5l4 4v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM9 1.5V5.5h4"/></svg><span>Log</span></button>
     <button data-page="settings"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.71 3.17L6.80 1.41A6.7 6.7 0 0 1 9.20 1.41L9.29 3.17A5 5 0 0 1 10.51 3.67L10.51 3.67L11.81 2.49A6.7 6.7 0 0 1 13.51 4.19L12.33 5.49A5 5 0 0 1 12.83 6.71L12.83 6.71L14.59 6.80A6.7 6.7 0 0 1 14.59 9.20L12.83 9.29A5 5 0 0 1 12.33 10.51L12.33 10.51L13.51 11.81A6.7 6.7 0 0 1 11.81 13.51L10.51 12.33A5 5 0 0 1 9.29 12.83L9.29 12.83L9.20 14.59A6.7 6.7 0 0 1 6.80 14.59L6.71 12.83A5 5 0 0 1 5.49 12.33L5.49 12.33L4.19 13.51A6.7 6.7 0 0 1 2.49 11.81L3.67 10.51A5 5 0 0 1 3.17 9.29L3.17 9.29L1.41 9.20A6.7 6.7 0 0 1 1.41 6.80L3.17 6.71A5 5 0 0 1 3.67 5.49L3.67 5.49L2.49 4.19A6.7 6.7 0 0 1 4.19 2.49L5.49 3.67A5 5 0 0 1 6.71 3.17ZM10.2 8A2.2 2.2 0 1 1 5.8 8 2.2 2.2 0 0 1 10.2 8z"/></svg><span>Settings</span></button>
   </div>
-  <div id="access"><div><strong id="mode"></strong><span id="mode-d" class="d"></span></div><button id="mode-go" class="link">Change</button></div>
   <div id="ver"><span class="d">Version <span id="version"></span></span><button id="theme" class="link"><svg class="i moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.7 9.6A6.2 6.2 0 0 1 6.4 2.3a6.2 6.2 0 1 0 7.3 7.3z"/></svg><svg class="i sun" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 8A2.6 2.6 0 1 1 5.4 8 2.6 2.6 0 0 1 10.6 8zM8 1.3v1.6M8 13.1v1.6M1.3 8h1.6M13.1 8h1.6M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M3.3 12.7l1.1-1.1M11.6 4.4l1.1-1.1"/></svg></button></div>
 </nav>
 <main>
 <div id="host">
   <section id="p-scan" hidden>
-    <h1>Scan</h1>
+    <h1>Overview</h1>
     <div class="fill">
-      <div id="s-none" class="none"><div><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><h2>Where are the DICOM files?</h2><p>Choose the folder with the files. Subfolders are included. You can also drop a folder here.</p><button id="s-choose" class="pri">Choose folder...</button><p class="d">The files are read on this computer. Nothing is uploaded, and the DICOM folder is only read.</p></div></div>
+      <div id="s-none" class="none"><div><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><h2>Where are the DICOM files?</h2><p>Drop a folder here, or choose it. Subfolders are included.</p><button id="s-choose" class="pri">Choose folder...</button><p class="d">Your files stay on this computer. The originals are never changed.</p></div></div>
       <div id="s-have">
-        <div class="card"><div class="row"><div class="grow"><p id="s-path" class="path"></p><p id="s-when" class="d"></p></div><button id="s-dir">Change folder...</button><button id="s-go">Scan again</button></div><hr>
-          <div class="row"><div class="grow"><p>Check of the files</p><p id="s-how-d" class="d"></p></div><select id="s-how" aria-label="Check of the files"><option value="0">Quick, reads only the tags</option><option value="1">Full, reads the whole file</option></select></div></div>
+        <div id="s-do" class="card row"><div class="grow"><h2 id="s-do-t"></h2><p id="s-do-d" class="d"></p></div><button id="s-do-go" class="pri"></button></div>
         <div id="tiles"></div>
+        <div class="card row"><div class="grow"><p id="s-path" class="path"></p><p id="s-when" class="d"></p></div><button id="s-dir">Change folder...</button><button id="s-go">Scan again</button></div>
       </div>
     </div>
-    <footer id="p-scan-foot"><span id="s-msg" role="status"></span><button id="s-next" class="pri">Continue to Clinics</button></footer>
+    <footer id="p-scan-foot"><span id="s-msg" role="status"></span></footer>
   </section>
 
   <section id="p-clinics" data-need hidden>
     <h1>Clinics</h1>
     <div id="c-one" class="fill"><div class="card row"><div class="grow"><strong>Clinics are skipped</strong><p class="d">All files are in one group. You can divide them into clinics whenever you want.</p></div><button id="c-split">Divide into clinics</button></div></div>
     <div id="c-many" class="fill col">
-      <p class="lead">These clinic names are in the files. Give names that belong together the same clinic. No files are changed here.</p>
-      <div class="row bar"><input id="c-find" type="search" placeholder="Search" aria-label="Search clinic names"><span class="grow"></span><label class="check"><input type="checkbox" id="c-only">Only suggestions and unlinked</label><button id="c-accept">Accept suggestions</button><button id="c-same">Same clinic for selected...</button></div>
+      <p class="lead">These clinic names are in the files. Give names that belong together the same clinic. Suggestions are only used when you accept them.</p>
+      <div class="row bar"><input id="c-find" type="search" placeholder="Search" aria-label="Search clinic names"><span class="grow"></span><label class="check"><input type="checkbox" id="c-only">Only suggestions and unlinked</label><button id="c-undo" class="link">Undo</button><button id="c-accept">Accept ticked</button><button id="c-same">Same clinic for selected...</button></div>
       <div id="c-list"></div><datalist id="clinics"></datalist>
     </div>
     <footer><span id="c-msg" role="status"></span><button id="c-skip">Skip clinics</button><button id="c-next" class="pri">Continue to Change tags</button></footer>
@@ -72,10 +72,11 @@
     <div class="fill col">
       <div class="card"><label class="check top"><input type="checkbox" id="g-names" checked><span>Write the clinic name in the files<span id="g-names-text" class="d"></span></span></label><div id="g-rules"></div><div class="row left"><button id="g-add">Change another tag</button><button id="g-csv">From a list (CSV)...</button></div></div>
       <div id="g-list"></div><datalist id="tags"></datalist>
-      <div class="card"><div class="row"><div class="grow"><p id="g-where">Save copies in another folder</p><div class="row tight"><p id="g-path" class="path grow"></p><button id="g-dir" class="link">Change...</button></div><p id="g-msg" class="d" role="status"></p></div><button id="g-test">Test run</button><button id="g-save" class="pri">Save copies...</button></div>
-        <div id="g-kept" class="row"><p id="g-kept-t" class="d grow"></p><button id="g-forget" class="link">Forget them</button></div></div>
+      <div id="g-join" class="card"><p id="g-join-t" class="warn"></p><label class="check"><input type="checkbox" id="g-same">They are the same patient</label></div>
+      <div class="card"><div class="row"><div class="grow"><p id="g-where">Corrected copies are saved in</p><div class="row tight"><p id="g-path" class="path grow"></p><button id="g-dir" class="link">Change...</button></div><p id="g-msg" class="d" role="status"></p></div><button id="g-test">Test again</button><button id="g-save" class="pri">Save copies</button></div>
+        <div id="g-kept" class="row"><p id="g-kept-t" class="d grow"></p><button id="g-forget" class="link">Take them back...</button></div></div>
     </div>
-    <footer><span id="g-foot" class="d">You can send the files as they are. Then skip this step.</span><button id="g-next">Continue to Send</button></footer>
+    <footer><span id="g-foot" class="d">You can skip this page if nothing needs to change.</span><button id="g-next">Continue to Finish</button></footer>
   </section>
 
   <section id="p-send" hidden>
@@ -87,7 +88,7 @@
         <div class="row wrap end"><label class="f">Your AE title<input id="p-ae" maxlength="16" spellcheck="false"></label><label class="f wide"><span id="p-rae-l">AE title for clinics without their own</span><input id="p-rae" maxlength="16" spellcheck="false"></label><label class="f wide" id="p-share-l">Split the load<select id="p-share" aria-label="Split the load"><option value="0">Automatic, the fastest gets the most</option><option value="1">The same amount to all</option><option value="2">By the share I set</option><option value="3">Only the first, the others are reserves</option></select></label><label class="check"><input type="checkbox" id="p-tls">Encrypt (TLS)</label></div></div>
       <p id="p-one" class="lead"></p>
       <div id="p-list"></div>
-      <div id="p-held" class="card row"><p id="p-held-t" class="grow"></p><button id="p-as" class="link">Send them as they are</button><button id="p-fix">Finish corrections</button></div>
+      <div id="p-held" class="card row"><p id="p-held-t" class="grow"></p><button id="p-as" class="link">Use them as they are</button><button id="p-fix">Finish corrections</button></div>
     </div>
     <footer><span id="p-msg" role="status"></span><button id="p-retry">Show failed images</button><button id="p-next">Continue to Verify</button><button id="p-go" class="pri">Send</button></footer>
   </section>
@@ -103,6 +104,19 @@
     <div id="r-box" class="fill"><div id="r-top"><h2 id="r-head"></h2><p id="r-more"></p><div id="r-todo"></div><h2 id="r-done-h">What has been done</h2></div>
       <div id="r-main"><div class="row bar"><select id="r-show" aria-label="List to show"><option value="clinics">Clinics</option><option value="wrong">Studies that are missing or different</option><option value="done">What has been done</option></select></div><div id="r-clin"></div><div id="r-wrong"></div><p id="r-none" class="mut"></p><div id="r-done"></div></div></div>
     <footer><span id="v-msg" role="status"></span><button id="r-save">Save report...</button><button id="r-go" class="pri">Continue to Send</button><button id="v-go" class="pri">Compare</button></footer>
+  </section>
+
+  <section id="p-finish" data-need hidden>
+    <h1>Finish</h1>
+    <div class="fill col">
+      <div id="y-wait" class="card row"><div class="grow"><strong class="warn">Some choices are not in the images yet</strong><p class="d">Clinic names or changes of tags have been chosen but no copies have been saved.</p></div><button id="y-change">Go to Change tags</button></div>
+      <div id="y-held" class="card row"><p id="y-held-t" class="grow"></p><button id="y-as" class="link">Use them as they are</button><button id="y-fix">Finish corrections</button></div>
+      <div class="card"><strong>One folder with everything</strong><p id="y-d"></p><div class="row tight"><p id="y-path" class="path grow"></p><button id="y-dir" class="link">Change...</button><button id="y-sort" class="link">Sort into other folders</button></div></div>
+      <h2 id="y-left-h">Left out</h2><div id="y-left" class="small"></div>
+      <h2>What has been done</h2><div id="y-done"></div>
+      <div class="card row"><div class="grow"><p>Is the archive very large, or do you want to send it to a PACS?</p><p class="d">Continue in DICOM Migrator for Windows. The settings file takes your clinics and changes with it.</p></div><button id="y-set">Save settings...</button></div>
+    </div>
+    <footer><span id="y-msg" role="status"></span><button id="y-report">Save report...</button><button id="y-go" class="pri">Make the folder</button></footer>
   </section>
 
   <section id="p-files" data-need hidden>
@@ -131,14 +145,14 @@
     <div class="fill"><p class="lead">Builds folders from the tags in the files.</p>
       <div class="card"><div id="o-levels"></div><p class="d">Example of the new folders</p><p id="o-example" class="path"></p></div>
       <div class="card row"><div class="grow"><p id="o-path" class="path"></p><p id="o-room" class="d"></p></div><button id="o-dir">Change...</button></div></div>
-    <footer><span id="o-msg" role="status"></span><button id="o-go" class="pri">Copy...</button></footer>
+    <footer><span id="o-msg" role="status"></span><button id="o-go" class="pri">Copy</button></footer>
   </section>
 
   <section id="p-export" hidden>
     <h1>Export</h1>
     <div class="fill col">
-      <div class="card row"><p class="grow">What should the list contain?</p><select id="e-what" aria-label="What the list contains"><option value="tags">Tags from the files</option><option value="studies">Studies and what has been sent</option><option value="names">Clinic names</option><option value="problems">Files with problems</option></select></div>
-      <div id="e-tags" class="card col"><div class="row"><div class="grow"><p class="d">Read tags from</p><p id="e-path" class="path"></p></div><button id="e-dir">Choose folder...</button></div><div id="e-pick"></div><div class="row"><button id="e-add">Another tag...</button><span class="grow"></span><select id="e-per" aria-label="Rows"><option value="file">One row per file</option><option value="study">One row per study</option><option value="patient">One row per patient</option></select></div></div>
+      <div class="card row"><p class="grow">What should the list contain?</p><select id="e-what" aria-label="What the list contains"><option value="tags">Tags from the files</option><option value="studies">Studies</option><option value="names">Clinic names</option><option value="problems">Files with problems</option></select></div>
+      <div id="e-tags" class="card col"><div id="e-pick"></div><div class="row"><button id="e-add">Another tag...</button><span class="grow"></span><select id="e-per" aria-label="Rows"><option value="file">One row per file</option><option value="study">One row per study</option><option value="patient">One row per patient</option></select></div></div>
     </div>
     <footer><span id="e-msg" role="status"></span><select id="e-fmt" aria-label="File type"><option value="xlsx">Excel</option><option value="csv">CSV</option><option value="json">JSON</option></select><button id="e-go" class="pri">Save the list...</button></footer>
   </section>
@@ -152,32 +166,24 @@
   <section id="p-settings" class="form" hidden>
     <h1>Settings</h1>
     <div class="fill">
-      <div class="card row"><div class="grow"><strong id="x-mode"></strong><p id="x-dirs" class="d"></p></div><button id="x-access">Change access and folders...</button></div>
-      <h2>Speed</h2>
+      <h2>Reading</h2>
       <div class="card set">
-        <div class="row"><div class="grow"><p>Files at the same time</p><p class="d">Used everywhere the program reads or copies. Automatic fits the number to this computer.</p></div><input id="x-files-n" class="nr" inputmode="numeric" aria-label="Number of files at the same time"><select id="x-files" aria-label="Files at the same time"><option value="0">Automatic (recommended)</option><option value="1">Set it myself</option></select></div>
-        <div class="row"><div class="grow"><p>Connections to each PACS server</p><p class="d">Used when sending works. Automatic adds connections as long as the PACS keeps up.</p></div><input id="x-conn-n" class="nr" inputmode="numeric" aria-label="Number of connections"><select id="x-conn" aria-label="Connections to each PACS server"><option value="0">Automatic (recommended)</option><option value="1">Set it myself</option></select></div>
-        <div class="row"><div class="grow"><p>Max images/s to each PACS server</p><p class="d">Only needed when the PACS gets slow for others.</p></div><input id="x-ps" class="nl" inputmode="decimal" placeholder="No limit" aria-label="Max images per second to each server"></div>
-        <div class="row"><div class="grow"><p>Max GB/day to each PACS server</p><p class="d">Sending waits when the limit is reached and continues the next day.</p></div><input id="x-gb" class="nl" inputmode="decimal" placeholder="No limit" aria-label="Max GB per day to each server"></div>
+        <div class="row"><div class="grow"><p>Check of the files</p><p id="s-how-d" class="d"></p></div><select id="s-how" aria-label="Check of the files"><option value="0">Quick, reads only the tags</option><option value="1">Full, reads the whole file</option></select></div>
+        <div class="row pacs"><div class="grow"><p>Files at the same time</p><p class="d">Automatic fits the number to this computer.</p></div><input id="x-files-n" class="nr" inputmode="numeric" aria-label="Number of files at the same time"><select id="x-files" aria-label="Files at the same time"><option value="0">Automatic (recommended)</option><option value="1">Set it myself</option></select></div>
+        <div class="row pacs"><div class="grow"><p>Connections to each PACS server</p><p class="d">Automatic adds connections as long as the PACS keeps up.</p></div><input id="x-conn-n" class="nr" inputmode="numeric" aria-label="Number of connections"><select id="x-conn" aria-label="Connections to each PACS server"><option value="0">Automatic (recommended)</option><option value="1">Set it myself</option></select></div>
+        <div class="row pacs"><div class="grow"><p>Max images/s to each PACS server</p><p class="d">Only needed when the PACS gets slow for others.</p></div><input id="x-ps" class="nl" inputmode="decimal" placeholder="No limit" aria-label="Max images per second to each server"></div>
+        <div class="row pacs"><div class="grow"><p>Max GB/day to each PACS server</p><p class="d">Sending waits when the limit is reached and continues the next day.</p></div><input id="x-gb" class="nl" inputmode="decimal" placeholder="No limit" aria-label="Max GB per day to each server"></div>
         <label class="check"><input type="checkbox" id="x-low">Leave room for others that use the same disk</label></div>
       <h2>Program</h2>
       <div class="card set">
-        <div class="row"><div class="grow"><p>All settings and clinic links in one file</p><p class="d">The same file works in DICOM Migrator for Windows. Clinic links are only kept in the file.</p></div><button id="x-imp">Import...</button><button id="x-exp">Export...</button></div></div>
+        <div class="row"><div class="grow"><p>All settings and clinic links in one file</p><p class="d">The same file works in DICOM Migrator for Windows. This page forgets them when it is closed.</p></div><button id="x-imp">Import...</button><button id="x-exp">Export...</button></div>
+        <div class="row"><div class="grow"><p>Start over</p><p class="d">Forgets the folder, the clinics, the changes, the settings and the log. No files are deleted.</p></div><button id="x-forget">Forget everything...</button></div></div>
     </div>
     <footer><span id="x-msg" role="status"></span></footer>
   </section>
 </div>
 <div id="job" hidden><div class="row"><span id="job-t" class="grow" role="status"></span><span id="job-r" class="d"></span></div><div class="row"><progress id="job-p" max="1" value="0" aria-label="Progress"></progress><button id="job-pause">Pause</button><button id="stop">Stop</button></div></div>
 </main>
-<div id="guide" hidden><div>
-  <p id="gd-step" class="d"></p><h1 id="gd-title"></h1>
-  <div id="gd-1" role="radiogroup" aria-labelledby="gd-title">
-    <label class="choice"><input type="radio" name="mode" value="read"><span><strong>Read-only</strong><span>Scan the files and see what is wrong. The program cannot change, move or save anything except lists.</span><span class="d">Best for checking an archive.</span></span></label>
-    <label class="choice"><input type="radio" name="mode" value="hybrid"><span><strong>Hybrid (recommended)</strong><span>Files that need fixing are copied to a work folder and changed there. The DICOM folder is only read.</span><span class="d">Best for a folder that a PACS server is using.</span></span></label>
-  </div>
-  <div id="gd-2"><p id="gd-text"></p><div class="row"><input id="gd-dir" readonly aria-label="Folder" placeholder="No folder is chosen"><button id="gd-go">Browse...</button></div><p id="gd-info" class="d"></p></div>
-  <footer><span id="gd-msg" class="err" role="status"></span><button id="gd-back">Back</button><button id="gd-next" class="pri">Next</button></footer>
-</div></div>
 <dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title"></h2><div id="ask-text"></div><input id="ask-in" aria-label="Answer"><p id="ask-err" class="err" role="alert"></p><div class="end"><button id="ask-yes" class="pri">OK</button><button id="ask-alt"></button><button id="ask-no">Cancel</button></div></dialog>
 <input type="file" id="picker" webkitdirectory multiple hidden aria-label="Folder"><input type="file" id="pickfile" hidden aria-label="File">
 <noscript>This page needs JavaScript.</noscript>

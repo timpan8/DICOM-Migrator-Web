@@ -5,29 +5,36 @@ const SEP = /Win/i.test(navigator.platform) ? '\\' : '/';
 const safeUrl = window.trustedTypes ? trustedTypes.createPolicy('dm', { createScriptURL: s => { if (s === 'sw.js' || s.startsWith('blob:' + location.origin) || s.startsWith('blob:null')) return s; throw new Error('Not allowed'); } }) : { createScriptURL: s => s };
 
 class Pool {
-  // set: { threads (0 = automatic), roots, full }
+  // set: { threads (0 = automatic), roots, full, again(m) = what to do with a message that a worker did not finish }
   constructor(on, set = {}) {
-    let n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); if (set.threads) n = Math.min(n, set.threads); const url = URL.createObjectURL(new Blob(['"use strict";(', DicomWorker.toString(), ')((', DicomEngine.toString(), ')());'], { type: 'text/javascript' })), atOnce = set.threads ? Math.ceil(set.threads / n) : 12; this.threads = set.threads || n * atOnce;
-    this.queue = []; this.all = []; this.stopped = false; this.paused = false; this.finished = new Promise((ok, no) => { this.ok = ok; this.no = no; });
-    for (let i = 0; i < n; i++) { const w = new Worker(safeUrl.createScriptURL(url)); w.busy = 0; w.onerror = e => this.no(new Error(e.message || 'The worker stopped')); w.onmessage = e => { if (e.data.t === 'done') { w.busy--; on(e.data, w); this.feed(); } else on(e.data, w); }; this.all.push(w); } this.url = url; this.tell({ t: 'setup', roots: set.roots, full: set.full, atOnce });
+    let n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); if (set.threads) n = Math.min(n, set.threads); this.url = URL.createObjectURL(new Blob(['"use strict";(', DicomWorker.toString(), ')((', DicomEngine.toString(), ')());'], { type: 'text/javascript' })); const atOnce = set.threads ? Math.ceil(set.threads / n) : 12; this.threads = set.threads || n * atOnce;
+    this.queue = []; this.all = []; this.on = on; this.again = set.again; this.setup = { t: 'setup', roots: set.roots, full: set.full, atOnce, wait: set.wait }; this.ids = this.crashes = this.ends = 0; this.stopped = this.paused = this.closed = false; this.finished = new Promise((ok, no) => { this.ok = ok; this.no = no; }); while (n--) this.all.push(this.start());
+  }
+  start() {
+    const w = new Worker(safeUrl.createScriptURL(this.url)); w.busy = 0; w.jobs = new Map(); w.onerror = e => { e.preventDefault(); this.crash(w, e.message); }; w.postMessage(this.setup); if (this.paused) w.postMessage({ t: 'pause', on: true });
+    w.onmessage = e => { if (e.data.t === 'done') { w.busy--; w.jobs.delete(e.data.id); this.ends++; this.on(e.data, w); this.feed(); } else this.on(e.data, w); }; return w;
+  }
+  // One worker stopped, often because the memory ran out. A new one takes its place, and what it was working on is done again in smaller parts
+  crash(w, why) {
+    if (this.closed) return; w.terminate(); if (++this.crashes > (this.ends ? 1000 : 8) || !this.again) { this.close(); return this.no(new Error(why || 'The worker stopped')); } this.all[this.all.indexOf(w)] = this.start(); if (!this.stopped) for (const m of w.jobs.values()) this.again(m, why); this.feed();
   }
   tell(m) { for (const w of this.all) w.postMessage(m); }
   add(m) { this.queue.push(m); }
   feed() {
-    if (this.stopped) this.queue.length = 0; let left = !this.paused; while (left && this.queue.length) { left = false; for (const w of this.all) if (w.busy < 3 && this.queue.length) { w.busy++; w.postMessage(this.queue.pop()); left = true; } }
+    if (this.stopped) this.queue.length = 0; let left = !this.paused; while (left && this.queue.length) { left = false; for (const w of this.all) if (w.busy < 3 && this.queue.length) { const m = this.queue.pop(); m.id = ++this.ids; w.busy++; w.jobs.set(m.id, m); w.postMessage(m); left = true; } }
     if (!this.queue.length && this.all.every(w => !w.busy)) { this.close(); this.ok(); }
   }
   pause(on) { this.paused = on; this.tell({ t: 'pause', on }); if (!on) this.feed(); }
   stop() { this.stopped = true; this.paused = false; this.queue.length = 0; this.tell({ t: 'stop' }); }
-  close() { for (const w of this.all) w.terminate(); URL.revokeObjectURL(this.url); }
+  close() { this.closed = true; for (const w of this.all) w.terminate(); URL.revokeObjectURL(this.url); }
 }
 
-// flag of a file: 1 = the header is missing, 2 = duplicate, 4 = has a changed copy, 8 = needs a correction and must not be used as finished, 16 = all of it has been read, 32 = sent and confirmed by the PACS, 64 = could not be sent
+// flag of a file: 1 = the header is missing, 2 = duplicate, 4 = has a corrected copy, 8 = needs a correction and must not be used as finished, 16 = all of it has been read, 32 = sent and confirmed by the PACS, 64 = could not be sent
 class Catalog {
   constructor(root, files, name) {
-    this.root = root; this.name = name || (root ? root.name : files && files[0] ? files[0].webkitRelativePath.split('/')[0] : ''); this.input = files || null; this.dirs = ['']; this.dirSrc = ['root']; this.metas = []; this.metaKey = new Map(); this.n = 0; this.cap = 0; this.names = []; this.files = files ? [] : null; this.why = new Map(); this.now = new Map(); this.badDirs = []; this.order = null; this.stopped = false; this.found = 0; this.bytes = 0; this.reused = 0; this.full = false; this.threads = 0; this.cache = new Map();
-    this.copies = this.unpacked = this.blobs = null; this.copiesName = ''; this.rounds = []; this.need = new Map(); this.typed = new Map();   // rounds: the corrections that have been made, in order. need: file -> the first round it has not got, or -1. typed: file -> tag -> value from the tag editor, which wins over the corrections
-    this.live = { images: 0, broken: 0, zips: 0, others: 0, noExt: 0, noMeta: 0, size: 0 }; this.grow(4096);
+    this.root = root; this.name = name || (root ? root.name : files && files[0] ? (files[0].rel || files[0].webkitRelativePath).split('/')[0] : ''); this.input = files || null; this.dirs = ['']; this.dirSrc = ['root']; this.metas = []; this.metaKey = new Map(); this.n = 0; this.cap = 0; this.names = []; this.files = files ? [] : null; this.why = new Map(); this.now = new Map(); this.badDirs = []; this.order = null; this.stopped = false; this.found = 0; this.bytes = 0; this.reused = 0; this.full = false; this.threads = 0; this.cache = new Map();
+    this.copies = this.unpacked = this.blobs = null; this.copiesName = ''; this.fixes = DM.NONE; this.typed = new Map(); this.joined = new Set();   // fixes: all corrections, see merge in engine.js. typed: file -> tag -> value from the tag editor, which wins over them. joined: patients that the user has said are the same
+    this.live = { images: 0, broken: 0, zips: 0, others: 0, noExt: 0, noMeta: 0, held: 0, size: 0 }; this.grow(4096);
   }
   grow(n) { if (n <= this.cap) return; const c = Math.max(n, this.cap * 2), old = this; for (const [k, T, w] of [['dir', Int32Array, 1], ['size', Float64Array, 1], ['time', Float64Array, 1], ['meta', Int32Array, 1], ['old', Int32Array, 1], ['sop', Uint32Array, 4], ['kind', Uint8Array, 1], ['flag', Uint8Array, 1]]) { const a = new T(c * w); if (old[k]) a.set(old[k]); this[k] = a; } this.cap = c; }
   metaId(v) { const k = v.join('\x1F'); let i = this.metaKey.get(k); if (i === undefined) { i = this.metas.length; this.metas.push(v); this.metaKey.set(k, i); } return i; }
@@ -37,13 +44,13 @@ class Catalog {
   parts(i) { const d = this.dirs[this.dir[i]]; return d ? d.split(SEP) : []; }
   // The tags as they are now: from the copy when the file has been changed
   tags(i) { return this.metas[this.now.has(i) ? this.now.get(i) : this.meta[i]]; }
-  what(i) { switch (this.kind[i]) { case 1: return 'Not DICOM'; case 2: return 'Cut off'; case 3: return 'Damaged'; case 4: return 'Cannot be read'; case 5: return 'Empty'; case 6: return 'Archive'; case 7: return 'Same ID, other content'; } return this.flag[i] & 2 ? 'Duplicate' : this.flag[i] & 1 ? 'Header missing' : 'Ready'; }
+  what(i) { switch (this.kind[i]) { case 1: return 'Not DICOM'; case 2: return 'Cut off'; case 3: return 'Damaged'; case 4: return 'Cannot be read'; case 5: return 'Empty'; case 6: return 'Archive'; case 7: return 'Same ID, other content'; case 8: return 'Not complete'; } return this.flag[i] & 2 ? 'Duplicate' : this.flag[i] & 1 ? 'Header missing' : 'Ready'; }
   take(m, w) {
     if (!w.map) w.map = []; for (const v of m.metas) w.map.push(this.metaId(v)); const k = m.name.length, at = this.n, L = this.live, P = this.prev; this.grow(at + k); this.bytes += m.bytes; this.sop.set(m.sop, at * 4);
     for (let j = 0; j < k; j++) {
       const i = at + j, o = m.old[j]; let c = m.kind[j], why = m.why[j]; this.names[i] = m.name[j]; this.dir[i] = m.dir[j]; this.size[i] = m.size[j]; this.time[i] = m.time[j]; this.flag[i] = m.flag[j]; this.meta[i] = m.meta[j] < 0 ? -1 : w.map[m.meta[j]]; this.old[i] = o; if (this.files) this.files[i] = m.file[j];
-      if (o >= 0) { this.reused++; c = P.kind[o] === 7 ? 0 : P.kind[o]; why = P.kind[o] === 7 ? '' : P.why.get(o); this.flag[i] |= P.flag[o] & 109; if (P.meta[o] >= 0) this.meta[i] = this.metaId(P.metas[P.meta[o]]); for (let q = 0; q < 4; q++) this.sop[i * 4 + q] = P.sop[o * 4 + q]; if (P.now.has(o)) this.now.set(i, this.metaId(P.metas[P.now.get(o)])); if (P.need.has(o)) this.need.set(i, P.need.get(o)); if (P.typed.has(o)) this.typed.set(i, P.typed.get(o)); }
-      this.kind[i] = c; if (why) this.why.set(i, why); if (c === 0) { L.images++; L.size += m.size[j]; if (this.flag[i] & 1) L.noMeta++; if (this.isNoExt(i)) L.noExt++; } else if (c === 6) L.zips++; else if (c === 1) L.others++; else L.broken++;
+      if (o >= 0) { this.reused++; c = P.kind[o] === 7 ? 0 : P.kind[o]; why = P.kind[o] === 7 ? '' : P.why.get(o); this.flag[i] |= P.flag[o] & 109; if (P.meta[o] >= 0) this.meta[i] = this.metaId(P.metas[P.meta[o]]); for (let q = 0; q < 4; q++) this.sop[i * 4 + q] = P.sop[o * 4 + q]; if (P.now.has(o)) this.now.set(i, this.metaId(P.metas[P.now.get(o)])); if (P.typed.has(o)) this.typed.set(i, P.typed.get(o)); }
+      this.kind[i] = c; if (why) this.why.set(i, why); if (c === 0) { L.images++; L.size += m.size[j]; if (this.flag[i] & 1) L.noMeta++; if (this.isNoExt(i)) L.noExt++; } else if (c === 6) L.zips++; else if (c === 1) L.others++; else if (c === 8) L.held++; else L.broken++;
     } this.n += k;
   }
   // The files of one folder in this list: name -> [size, time, number, all of it was read]. Files that could not be read are tried again
@@ -53,22 +60,27 @@ class Catalog {
   }
   // Reads the whole folder. tick() is called when there is something new to show. set: { prev, full, threads, unpacked }. prev = the list from the last scan of the same folder
   async scan(tick, set = {}) {
-    const P = this.prev = set.prev && set.prev.order ? set.prev : null, full = !!set.full; if (P) { this.copies = P.copies; this.copiesName = P.copiesName; this.rounds = P.rounds; this.blobs = null; } this.unpacked = set.unpacked || null; this.asked = full;
+    const P = this.prev = set.prev && set.prev.order ? set.prev : null, full = !!set.full; if (P) { this.copies = P.copies; this.copiesName = P.copiesName; this.fixes = P.fixes; this.joined = P.joined; this.blobs = null; } this.unpacked = set.unpacked || null; this.asked = full;
     const enter = (parent, src, path, handle) => { const d = this.dirs.push(path) - 1; this.dirSrc.push(src); pool.add({ t: 'list', dir: d, handle, known: P ? P.knownIn(src + '|' + path) : null }); };
     const pool = this.pool = new Pool((m, w) => {
       if (m.t === 'read') this.take(m, w); else if (m.t === 'found') this.found += m.n;
-      else if (m.t === 'sub') for (const [name, handle] of m.sub) enter(m.dir, this.dirSrc[m.dir], this.dirs[m.dir] ? this.dirs[m.dir] + SEP + name : name, handle);
+      else if (m.t === 'sub') { const src = this.dirSrc[m.dir], had = m.again ? new Set(this.dirs.filter((d, i) => this.dirSrc[i] === src)) : null; for (const [name, handle] of m.sub) { const p = this.dirs[m.dir] ? this.dirs[m.dir] + SEP + name : name; if (!had || !had.has(p)) enter(m.dir, src, p, handle); } }
       else if (m.t === 'more') { pool.add({ t: 'files', dir: m.dir, items: m.items }); } else if (m.t === 'done' && m.bad) this.badDirs.push([this.dirs[m.dir], m.bad]);
       if (m.t === 'sub' || m.t === 'more') pool.feed(); if (tick) tick();
-    }, { full, threads: set.threads }); this.threads = pool.threads;
+    }, { full, threads: set.threads, wait: set.wait, again: (m, why) => {
+      const have = new Set(); for (let i = 0; i < this.n; i++) if (this.dir[i] === m.dir) have.add(this.names[i]); if (m.t === 'list') { if (m.again > 2) this.badDirs.push([this.dirs[m.dir], 'The folder could not be read']); else pool.add({ ...m, again: (m.again || 0) + 1, skip: have }); return; } const l = m.items.filter(x => !have.has(x[0]));
+      if (m.items.length > 1) { for (let k = 0, z = m.items.length > 20 ? 20 : 1; k < l.length; k += z) pool.add({ ...m, items: l.slice(k, k + z) }); return; } if (l.length && !(m.tries > 1)) return pool.add({ ...m, tries: (m.tries || 0) + 1 }); for (const x of l) this.take({ dir: [m.dir], name: [x[0]], size: [0], time: [0], kind: [DM.Kind.NoAccess], flag: [0], meta: [-1], sop: [0, 0, 0, 0], why: ['The browser stopped when it read this file' + (why ? ': ' + why : '')], old: [-1], metas: [], file: [x[2]], bytes: 0 }, { map: [] });
+    } }); this.threads = pool.threads;
     if (this.root) {
       pool.add({ t: 'list', dir: 0, handle: this.root, known: P ? P.knownIn('root|') : null });
       if (this.unpacked) { let name = this.unpacked.name; for (let k = 2; ; k++) { try { await this.root.getDirectoryHandle(name); } catch (e) { if (e.name === 'NotFoundError') break; } name = this.unpacked.name + ' ' + k; } enter(0, 'unpacked', name, this.unpacked); }   // not the name of a folder that is there
-    } else { const by = new Map(); for (const f of this.input) { const p = f.webkitRelativePath.split('/').slice(1, -1).join(SEP); let d = by.get(p); if (d === undefined) { d = p ? this.dirs.push(p) - 1 : 0; this.dirSrc[d] = 'root'; by.set(p, d); } this.found++; let q = this.lastQ; if (!q || q.dir !== d || q.items.length >= 200) { q = this.lastQ = { t: 'files', dir: d, items: [] }; pool.add(q); } q.items.push([f.name, null, f]); } this.input = this.lastQ = null; }
+    } else { const by = new Map(); for (const f of this.input) { const p = (f.rel || f.webkitRelativePath).split('/').slice(1, -1).join(SEP); let d = by.get(p); if (d === undefined) { d = p ? this.dirs.push(p) - 1 : 0; this.dirSrc[d] = 'root'; by.set(p, d); } this.found++; let q = this.lastQ; if (!q || q.dir !== d || q.items.length >= 200) { q = this.lastQ = { t: 'files', dir: d, items: [] }; pool.add(q); } q.items.push([f.name, null, f]); } this.input = this.lastQ = null; }
     pool.feed(); try { await pool.finished; } finally { pool.close(); this.stopped = pool.stopped; this.pool = null; } this.full = full && !this.stopped; await this.twins(tick); if (!this.stopped) await this.missed(tick); this.prev = null; this.when = new Date(); return this;
   }
   stop() { if (this.pool) this.pool.stop(); this.halted = true; }
   pause(on) { if (this.pool) this.pool.pause(on); }
+  // An image where a part has been filled out is used after all
+  allow(l) { for (const i of l) { this.kind[i] = DM.Kind.Ok; this.why.delete(i); this.live.held--; this.live.images++; this.live.size += this.size[i]; if (this.flag[i] & 1) this.live.noMeta++; if (this.isNoExt(i)) this.live.noExt++; } this.count(this.same || new Map()); }
   // Files that come first in the order keep their place: those that were first the last time, so that a copy that was made stays the one that is used
   count(same) {
     this.cache.clear(); const n = this.n, byName = this.dirs.map((d, i) => i).sort((a, b) => this.dirs[a] < this.dirs[b] ? -1 : this.dirs[a] > this.dirs[b] ? 1 : 0), rank = new Int32Array(this.dirs.length); byName.forEach((d, i) => rank[d] = i); const N = this.names, D = this.dir, P = this.prev;
@@ -84,22 +96,22 @@ class Catalog {
     this.used = use; const st = new Set(), pa = new Set(); this.metas.forEach((m, i) => { if (use[i]) { st.add(m[17]); pa.add(m[12] + '|' + m[11]); } }); this.total = { ...this.live, images: this.live.images - dups - clash, dups, clash, noExt, noMeta, size: bytes, studies: st.size, patients: pa.size }; return ask;
   }
   // Files with the same ID are read and compared. Only the same content is a duplicate
-  async twins(tick) { const ask = this.count(); if (!ask.length) return; const same = new Map(); this.phase = 'Comparing files with the same ID'; if (!this.stopped) { const by = new Map(ask.map(x => [x.i, x.o])), r = await this.run('pair', ask.map(x => x.i), {}, (x, s) => { same.set(x.i, x.eq === undefined ? -1 : x.eq); if (tick) tick(s); }, i => ({ i, a: this.item(i, true), b: this.item(by.get(i), true) })); if (r.stopped) this.stopped = true; } this.phase = ''; this.count(same); }
+  async twins(tick) { const ask = this.count(); if (!ask.length) return; const same = new Map(); this.phase = 'Comparing files with the same ID'; if (!this.stopped) { const by = new Map(ask.map(x => [x.i, x.o])), r = await this.run('pair', ask.map(x => x.i), {}, (x, s) => { same.set(x.i, x.eq === undefined ? -1 : x.eq); if (tick) tick(s); }, i => ({ i, a: this.item(i, true), b: this.item(by.get(i), true) })); if (r.stopped) this.stopped = true; } this.phase = ''; this.same = same; this.count(same); }
   // Files that are new since the corrections were made, and match them, are held until they have got them
   async missed(tick) {
-    if (!this.rounds.length) return; const l = this.where('ok').filter(i => !(this.flag[i] & 14) && !(this.old[i] >= 0)); if (!l.length) return; const rules = this.rounds.flat(), hit = this.affected(l, rules); if (!hit.length) return; this.phase = 'Checking corrections'; const seen = new Set();
-    const r = await this.run('edit', hit, { rules, dry: true }, (x, s) => { seen.add(x.i); if (x.changes || x.error) this.hold(x.i, 0); if (tick) tick(s); }, i => this.item(i)); if (r.stopped) for (const i of hit) if (!seen.has(i)) this.hold(i, 0); this.phase = ''; this.cache.clear();
+    const f = this.fixes, P = this.prev; if (!P || (!f.rules.length && !f.names.size)) return; const rules = DM.rulesOf(f), want = this.outcome(rules), hit = this.where('use').filter(i => { const o = this.old[i]; return !(this.flag[i] & 12) && (o < 0 || P.flag[o] & 2) && (want.far || want.of(this.meta[i]) !== this.metas[this.meta[i]].join('\x1F')); }); if (!hit.length) return; this.phase = 'Checking corrections'; const seen = new Set();
+    const r = await this.run('edit', hit, { rules, dry: true }, (x, s) => { seen.add(x.i); if (x.changes || x.error) this.flag[x.i] |= 8; if (tick) tick(s); }, i => this.item(i, true)); if (r.stopped) for (const i of hit) if (!seen.has(i)) this.flag[i] |= 8; this.phase = ''; this.cache.clear();
   }
-  hold(i, round) { this.flag[i] |= 8; const n = this.need.get(i); if (n === undefined || n < 0) this.need.set(i, round); }
-  release(i) { this.flag[i] &= ~8; this.need.delete(i); }
   // The image is used as it is now. A value that never got into a copy is forgotten
-  accept(i) { this.release(i); if (!(this.flag[i] & 4)) this.typed.delete(i); }
+  accept(i) { this.flag[i] &= ~8; if (!(this.flag[i] & 4)) this.typed.delete(i); }
+  // The clinic of an image. The links are for the names that the files had when they were found
+  clinic(i, map) { const n = this.metas[this.meta[i]][7]; return map.has(n) ? map.get(n) : this.tags(i)[7]; }
   // Clinic names as they are written in the files, the most common first
   clinicNames() { const d = new Map(); this.metas.forEach((m, i) => { if (this.used[i]) d.set(m[7], (d.get(m[7]) || 0) + this.used[i]); }); return [...d].map(([name, files]) => ({ name, files })).sort((a, b) => b.files - a.files || (a.name < b.name ? -1 : 1)); }
   where(what) {
-    const c = this.cache.get(what); if (c) return c; const k = this.kind, f = this.flag, t = { all: () => true, ok: i => k[i] === 0, image: i => k[i] === 0 && !(f[i] & 2), broken: i => k[i] >= 2 && k[i] <= 5, zip: i => k[i] === 6, other: i => k[i] === 1, twin: i => k[i] === 7, ext: i => this.isNoExt(i), meta: i => k[i] === 0 && (f[i] & 1) !== 0, dup: i => (f[i] & 2) !== 0, changed: i => (f[i] & 4) !== 0, need: i => (f[i] & 10) === 8 && k[i] === 0, sent: i => (f[i] & 34) === 32 && k[i] === 0, failed: i => (f[i] & 66) === 64 && k[i] === 0 }[what], r = this.order ? this.order.filter(t) : new Int32Array(0); this.cache.set(what, r); return r;
+    const c = this.cache.get(what); if (c) return c; const k = this.kind, f = this.flag, t = { all: () => true, ok: i => k[i] === 0, image: i => k[i] === 0 && !(f[i] & 2), use: i => (k[i] === 0 && !(f[i] & 2)) || k[i] === 7, held: i => k[i] === 8, broken: i => k[i] >= 2 && k[i] <= 5, zip: i => k[i] === 6, other: i => k[i] === 1, twin: i => k[i] === 7, ext: i => this.isNoExt(i), meta: i => k[i] === 0 && (f[i] & 1) !== 0, dup: i => (f[i] & 2) !== 0, changed: i => (f[i] & 4) !== 0, need: i => (f[i] & 10) === 8 && (k[i] === 0 || k[i] === 7), sent: i => (f[i] & 34) === 32 && k[i] === 0, failed: i => (f[i] & 66) === 64 && k[i] === 0 }[what], r = this.order ? this.order.filter(t) : new Int32Array(0); this.cache.set(what, r); return r;
   }
-  // What a worker needs to find the file. first = as it was found, not the changed copy
+  // What a worker needs to find the file. first = as it was found, not the corrected copy
   item(i, first) {
     const src = this.dirSrc[this.dir[i]], x = { i, path: this.parts(i), name: this.names[i], size: this.size[i], time: this.time[i], src }; if (src === 'unpacked') x.from = x.path.slice(1);
     if (!first && this.flag[i] & 4) { if (this.blobs && this.blobs.has(i)) { x.file = this.blobs.get(i); x.src = 'blob'; } else { x.src = 'copies'; delete x.from; } } else if (this.files) x.file = this.files[i]; return x;
@@ -109,43 +121,59 @@ class Catalog {
   roots(target) { return { root: this.root, unpacked: this.unpacked, copies: this.copies, target }; }
   // One job for many files. each(x, r) gets the answer for every file. make(i, j) = what the worker gets
   async run(kind, list, more, each, make) {
-    const r = { done: 0, failed: 0, bytes: 0, errors: [], full: false, stopped: false, total: list.length }; if (!list.length) return r; const target = more.target; more = { ...more, target: undefined };
+    const r = { done: 0, failed: 0, bytes: 0, errors: [], full: false, stopped: false, total: list.length }, told = new Uint8Array(this.n), later = []; if (!list.length) return r; const target = more.target; more = { ...more, target: undefined };
+    const got = l => { for (const x of l) { if (x.i !== undefined) told[x.i] = 1; r.done += x.count || 1; if (x.error) { r.failed++; if (r.errors.length < 1000) for (const e of x.errors && x.errors.length ? x.errors : [x.error]) r.errors.push([this.path(x.i), e]); if (x.full && !r.full) { r.full = true; pool.stop(); } } r.bytes += x.size || 0; if (more.zip && !more.dry && r.bytes > ZIP_MAX) { if (!r.big) r.errors.push(['', TOO_BIG]); r.big = true; pool.stop(); } each(x, r); } };
     const pool = this.pool = new Pool(m => {
-      if (m.t === 'done' && m.bad) { r.failed++; r.errors.push(['', m.bad]); } if (m.t !== 'saved') return;
-      for (const x of m.items) { r.done += x.count || 1; if (x.error) { r.failed++; if (r.errors.length < 1000) for (const e of x.errors && x.errors.length ? x.errors : [x.error]) r.errors.push([this.path(x.i), e]); if (x.full && !r.full) { r.full = true; pool.stop(); } } r.bytes += x.size || 0; each(x, r); }
-    }, { roots: this.roots(target), threads: this.threadSet }); const step = kind === 'fix' && more.how === 'zip' ? 1 : more.dry || kind === 'pick' ? 200 : 25; for (let a = Math.floor((list.length - 1) / step) * step; a >= 0; a -= step) pool.add({ t: kind, a, ...more });
-    const q = pool.queue; pool.queue = { get length() { return q.length; }, set length(n) { q.length = n; }, pop: () => { const m = q.pop(); m.items = []; for (let j = m.a; j < Math.min(list.length, m.a + step); j++) m.items.push(make(list[j], j)); return m; } };   // built when they are needed
+      if (m.t === 'done' && m.bad) { r.failed++; r.errors.push(['', m.bad]); } if (m.t === 'saved') got(m.items);
+    }, { roots: this.roots(target), threads: this.threadSet, again: (m, why) => { const l = m.items.filter(x => !told[x.i]); if (m.items.length > 1) for (const x of l) later.push({ ...m, items: [x] }); else if (l.length && !(m.tries > 1)) later.push({ ...m, tries: (m.tries || 0) + 1 }); else got(l.map(x => ({ i: x.i, error: 'The browser stopped when it worked with this file' + (why ? ': ' + why : '') }))); } }); const step = kind === 'fix' && more.how === 'zip' ? 1 : more.dry || kind === 'pick' ? 200 : 25; for (let a = Math.floor((list.length - 1) / step) * step; a >= 0; a -= step) pool.add({ t: kind, a, ...more });
+    const q = pool.queue; pool.queue = { get length() { return q.length + later.length; }, set length(n) { q.length = later.length = n; }, pop: () => { if (later.length) return later.pop(); const m = q.pop(); m.items = []; for (let j = m.a; j < Math.min(list.length, m.a + step); j++) m.items.push(make(list[j], j)); return m; } };   // built when they are needed
     pool.feed(); try { await pool.finished; } finally { pool.close(); if (this.pool === pool) this.pool = null; r.stopped = pool.stopped; } return r;
   }
-  // Leaves out files that the rules cannot change, so they are not read again. Decided from the tags that were kept in the scan
-  affected(list, rules) {
-    const at = rules.map(r => DM.META.indexOf(r.tag)); if (at.includes(-1)) return list; const seen = new Map();
-    return list.filter(i => { const m = this.tags(i); let hit = seen.get(m); if (hit === undefined) { const v = m.slice(); rules.forEach((r, k) => { v[at[k]] = DM.apply(r, v[at[k]]); }); hit = v.some((x, k) => x !== m[k]); seen.set(m, hit); } return hit; });
+  // What the tags that were kept in the scan become. far = the rules for other tags, which only the files themselves can answer
+  outcome(rules) {
+    const near = [], far = [], seen = new Map(); for (const r of rules) { const k = DM.META.indexOf(r.tag); if (k < 0) far.push(DM.idOf(r)); else near.push([k, r]); }
+    const values = m => { const v = this.metas[m].slice(); for (const [k, r] of near) v[k] = DM.apply(r, v[k]); return v; }; return { far: far.join('\x1D'), values, of: m => { let v = seen.get(m); if (v === undefined) seen.set(m, v = values(m).join('\x1F')); return v; } };
   }
-  // Changes tags in copies. set: dry = only counts, zip = gives the new files back instead of saving them, round = the corrections are remembered for files that are found later, typed = the values are typed for these files and win over all corrections from now on.
+  // The images whose copy has to be made, made again or taken away when the corrections become fix. typed: Map from tag to value for all of them, false = nothing that has been typed is kept
+  differs(list, fix, typed) {
+    const by = new Map(), free = []; for (const i of list) {
+      const t = this.typed.get(i); let g = by.get(t); if (!g) { const to = typed === false ? undefined : typed ? new Map([...t || [], ...typed]) : t, rules = DM.rulesOf(fix, to); by.set(t, g = { from: t, to, rules, hits: [], a: this.outcome(DM.rulesOf(this.fixes, t)), b: this.outcome(rules) }); }
+      const m = this.meta[i], f = this.flag[i], b = g.b.of(m); if (g.a.far !== g.b.far || g.a.of(m) !== b || (f & 8 && (g.b.far || f & 4 || b !== this.metas[m].join('\x1F')))) g.hits.push(i); else if (f & 8) free.push(i);
+    } return { groups: [...by.values()].filter(g => g.hits.length), free };
+  }
+  // Makes corrected copies, always from the original with all corrections. more: what is new, { names, rules }, or null. set: dry = only counts, zip = gives the new files back instead of saving them, typed = see differs, none = takes everything back.
   // Every file is held before the work starts and let go when its copy is safe, so a stop or a fault never leaves an image that looks finished
-  async edit(list, rules, set, tick) {
-    const { dry, zip, round, typed } = set; let mine = -1; const by = new Map(), was0 = new Map(), sample = [], out = [], hits = [], sum = { done: 0, failed: 0, bytes: 0, errors: [], full: false, stopped: false, total: 0 }; let changed = 0, need = 0;
-    if (typed && !dry) { const same = new Map(); for (const i of list) { const old = this.typed.get(i); let v = same.get(old); if (!v) { v = new Map(old); for (const r of rules) v.set(r.tag, r.value); same.set(old, v); } was0.set(i, [old, this.need.get(i)]); this.typed.set(i, v); } }
-    for (const i of list) { const n = this.need.get(i), k = n === undefined || n < 0 ? -1 : n, v = this.typed.get(i); let m = by.get(v); if (!m) by.set(v, m = new Map()); let g = m.get(k); if (!g) m.set(k, g = []); g.push(i); }
-    const groups = []; for (const [v, m] of by) for (const [k, l] of m) { const all = (k < 0 ? rules : this.rounds.slice(k).flat().concat(rules)).filter(r => !v || !v.has(r.tag)).concat(v ? [...v].map(([tag, value]) => ({ tag, how: 'set', find: '', value })) : []); if (!all.length) continue; const hit = this.affected(l, all); if (hit.length) groups.push([all, hit]); if (!dry && hit.length < l.length) { const h = new Set(hit); for (const i of l) if (!h.has(i) && this.flag[i] & 8) this.release(i); } }
-    if (!dry) { if (round) mine = this.rounds.push(rules) - 1; for (const g of groups) for (const i of g[1]) this.hold(i, mine); } for (const g of groups) sum.total += g[1].length; this.halted = false;
-    for (const [all, l] of groups) {
-      if (this.halted) { sum.stopped = true; break; } const done = sum.done, was = { ...sum }, r = await this.run('edit', l, { rules: all, dry, zip }, (x, s) => {
-        if (x.gone) { this.flag[x.i] &= ~4; this.now.delete(x.i); this.need.set(x.i, 0); }   // the copy had to be removed: everything has to be done again
-        if (x.error && x.fit && typed && !dry && !x.gone) { const [old, n] = was0.get(x.i); if (old) this.typed.set(x.i, old); else this.typed.delete(x.i); if (n === undefined) this.release(x.i); }   // the value does not fit in this image, so it is as if it was never typed
-        if (x.changes) { changed++; if (dry) hits.push(x.i); need += x.size; if (sample.length < 300) for (const c of x.changes) sample.push({ i: x.i, ...c }); if (!dry) { this.flag[x.i] = this.flag[x.i] & ~96 | 4; this.now.set(x.i, this.metaId(x.meta)); if (zip) { (this.blobs = this.blobs || new Map()).set(x.i, x.blob); out.push({ name: this.path(x.i), blob: x.blob, crc: x.crc }); } } }
-        if (!dry && !x.error) this.release(x.i); if (tick) tick({ done: done + s.done, total: sum.total, bytes: was.bytes + s.bytes });
-      }, i => this.item(i)); sum.done += r.done; sum.failed += r.failed; sum.bytes += r.bytes; sum.errors.push(...r.errors); sum.full = sum.full || r.full; sum.stopped = sum.stopped || r.stopped; if (r.stopped) break;
-    } this.cache.clear(); const at = new Map(sample.map(x => [x, this.path(x.i)])); sample.sort((a, b) => at.get(a) < at.get(b) ? -1 : at.get(a) > at.get(b) ? 1 : a.tag - b.tag); return { ...sum, changed, need, sample, out, hits };
+  async edit(list, more, set, tick) {
+    const { dry, zip, none } = set, typed = none ? false : set.typed, fix = none ? DM.NONE : more ? DM.merge(this.fixes, more) : this.fixes, { groups, free } = this.differs(list, fix, typed), was = new Set(), sample = [], out = [], hits = [], sum = { done: 0, failed: 0, bytes: 0, errors: [], full: false, stopped: false, total: 0 }; let changed = 0, back = 0, need = 0;
+    if (!dry) { this.fixes = fix; for (const i of free) this.flag[i] &= ~8; if (typed) { const same = new Map(); for (const i of list) { const t = this.typed.get(i); let v = same.get(t); if (!v) same.set(t, v = new Map([...t || [], ...typed])); this.typed.set(i, v); } } else if (none) this.typed.clear(); for (const g of groups) for (const i of g.hits) { if (this.flag[i] & 8) was.add(i); this.flag[i] |= 8; } } for (const g of groups) sum.total += g.hits.length; this.halted = false;
+    for (const g of groups) {
+      if (this.halted) { sum.stopped = true; break; } const done = sum.done, bytes = sum.bytes, r = await this.run('edit', g.hits, { rules: g.rules, dry, zip }, (x, s) => {
+        const i = x.i; if (x.gone) { this.flag[i] &= ~4; this.now.delete(i); }   // the copy had to be removed: it has to be made again
+        if (x.error && x.fit && typed && !dry) { if (g.from) this.typed.set(i, g.from); else this.typed.delete(i); if (!was.has(i)) this.flag[i] &= ~8; }   // the value does not fit in this image, so it is as if it was never typed
+        if (dry && (x.changes || x.error || x.back)) hits.push(i); if (x.back) { back++; if (!dry) { this.flag[i] &= ~100; this.now.delete(i); if (this.blobs) this.blobs.delete(i); } }
+        if (x.changes) { changed++; need += x.size; if (sample.length < 300) for (const c of x.changes) sample.push({ i, ...c }); if (!dry) { this.flag[i] = this.flag[i] & ~96 | 4; this.now.set(i, this.metaId(x.meta)); if (zip) { (this.blobs = this.blobs || new Map()).set(i, x.blob); out.push({ name: this.path(i), blob: x.blob, crc: x.crc }); } } }
+        if (!dry && !x.error) this.flag[i] &= ~8; if (tick) tick({ done: done + s.done, total: sum.total, bytes: bytes + s.bytes });
+      }, i => ({ ...this.item(i, true), copied: (this.flag[i] & 4) !== 0 })); sum.done += r.done; sum.failed += r.failed; sum.bytes += r.bytes; sum.errors.push(...r.errors); sum.full = sum.full || r.full; sum.stopped = sum.stopped || r.stopped; if (r.stopped) break;
+    } this.cache.clear(); const at = new Map(sample.map(x => [x, this.path(x.i)])); sample.sort((a, b) => at.get(a) < at.get(b) ? -1 : at.get(a) > at.get(b) ? 1 : a.tag - b.tag); return { ...sum, changed, back, need, sample, out, hits };
   }
-  // Where every image goes. Two different images never get the same name
+  // Patients with different IDs that would get the same one. In a PACS their images end up together, and that is hard to undo. list and typed: for the tag editor, otherwise more is what is new
+  joins(more, list, typed) {
+    const ID = 0x00100020, k = DM.META.indexOf(ID), fix = more ? DM.merge(this.fixes, more) : this.fixes; if (typed ? !typed.has(ID) : !fix.rules.some(r => r.tag === ID)) return []; const mine = new Set(typed ? list : []), sets = new Map(), did = new Set(), by = new Map(), changed = new Set();
+    for (const i of this.where('use')) {
+      const t = this.typed.get(i), on = mine.has(i), key = on ? 'x' : 'y'; let g = sets.get(t); if (!g) sets.set(t, g = {}); if (!g[key]) g[key] = { o: this.outcome(DM.rulesOf(fix, on ? new Map([...t || [], ...typed]) : t)), seen: new Set() }; const m = this.meta[i]; if (g[key].seen.has(m)) continue; g[key].seen.add(m);
+      const v = this.metas[m], had = v[k], b = g[key].o.values(m)[k].trim(); if (!had && !b) continue; const who = had || '(no ID) ' + (v[11] + v[13] ? [v[11], v[16], v[13]].join('|') : v[17]); if (had !== b) changed.add(b); if (did.has(who + '\n' + b)) continue; did.add(who + '\n' + b); if (!by.has(b)) by.set(b, []); by.get(b).push([who, v[11], had]);
+    }
+    const o = []; for (const [id, l] of by) { if (l.length < 2 || !changed.has(id)) continue; l.sort((a, b) => a[0] < b[0] ? -1 : 1); const key = id + '\t' + l.map(x => x[0]).join('\t'); if (this.joined.has(key)) continue; const t = l.slice(0, 4).map(([, name, had]) => had ? had + (name ? ' (' + name + ')' : '') : name ? name + ' without an ID' : 'a patient without an ID'); o.push({ key, id, n: l.length, text: (l.length > 4 ? t.join(', ') + ' and ' + (l.length - 4) + ' more' : t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1]) + (id ? ' become ' + id : ' get an empty ID') }); }
+    return o.sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : 1));
+  }
+  // Where every image goes. Two different images never get the same name. levels = null: the same folders as now. Images that wait for a correction are not taken along
   sortPlan(levels, clinic) {
-    const taken = new Set(), folders = new Set(), list = [], to = [], as = [], cache = new Map(); let bytes = 0;
-    for (const i of this.order) {
-      if (this.kind[i] !== 0 || this.flag[i] & 2) continue; const m = this.tags(i); let f = cache.get(m); if (!f) { f = DM.folder(m, levels, clinic); cache.set(m, f); } const dir = f.join('/').toUpperCase(), n = this.names[i]; let name = n; for (let k = 2; taken.has(dir + '/' + name.toUpperCase()); k++) name = DM.numbered(n, k);
-      taken.add(dir + '/' + name.toUpperCase()); folders.add(dir); list.push(i); to.push(f); as.push(name); bytes += this.size[i];
-    } return { list, to, as, folders: folders.size, bytes };
+    const taken = new Set(), folders = new Set(), list = [], to = [], as = [], cache = new Map(), l = this.where('use'), mixed = levels ? DM.mixedIds(new Set(Array.from(l, i => this.tags(i)[12]))) : null; let bytes = 0, held = 0, copies = 0;
+    for (const i of l) {
+      if (this.flag[i] & 8) { held++; continue; } const n = this.names[i]; let f, name = n; if (!levels) { f = this.parts(i); folders.add(this.dir[i]); } else {
+        const m = this.tags(i), c = this.clinic(i, clinic); let q = cache.get(c); if (!q) cache.set(c, q = new Map()); f = q.get(m); if (!f) q.set(m, f = DM.folder(m, levels, c, mixed)); const dir = f.join('/').toUpperCase(); for (let k = 2; taken.has(dir + '/' + name.toUpperCase()); k++) name = DM.numbered(n, k); taken.add(dir + '/' + name.toUpperCase()); folders.add(dir); }
+      if (this.flag[i] & 4) copies++; list.push(i); to.push(f); as.push(name); bytes += this.size[i];
+    } return { list, to, as, folders: folders.size, bytes, held, copies };
   }
   async sort(p, target, zip, tick) { const out = [], at = new Map(); p.list.forEach((i, j) => at.set(i, j)); const r = await this.run('copy', p.list, { zip, target }, (x, s) => { if (zip && x.blob) { const j = at.get(x.i); out.push({ name: p.to[j].concat(p.as[j]).join('/'), blob: x.blob, crc: x.crc }); } if (tick) tick(s); }, (i, j) => ({ ...this.item(i), to: p.to[j], as: p.as[j] })); r.out = out; return r; }
   // Repaired copies of files as they were found. how: meta, ext or zip. Every archive gets a folder with its own name
@@ -163,8 +191,8 @@ class Catalog {
 
   // ---- lists
   *rows(what, clinic) {
-    const M = this.metas, cl = m => clinic.has(m[7]) ? clinic.get(m[7]) : m[7];
-    if (what === 'studies') { const n = new Map(); for (const i of this.order) if (this.kind[i] === 0 && !(this.flag[i] & 2)) { const m = this.tags(i); let x = n.get(m[17]); if (!x) n.set(m[17], x = { m, n: 0, sent: 0, bad: 0 }); x.n++; if (this.flag[i] & 32) x.sent++; if (this.flag[i] & 64) x.bad++; } for (const [k, x] of n) yield [cl(x.m), x.m[12], x.m[11], x.m[3], x.m[5], x.m[9], String(x.n), String(x.sent), String(x.bad), k]; }
+    
+    if (what === 'studies') { const n = new Map(); for (const i of this.order) if (this.kind[i] === 0 && !(this.flag[i] & 2)) { const m = this.tags(i); let x = n.get(m[17]); if (!x) n.set(m[17], x = { m, c: this.clinic(i, clinic), n: 0, sent: 0, bad: 0 }); x.n++; if (this.flag[i] & 32) x.sent++; if (this.flag[i] & 64) x.bad++; } for (const [k, x] of n) yield [x.c, x.m[12], x.m[11], x.m[3], x.m[5], x.m[9], String(x.n), String(x.sent), String(x.bad), k]; }
     else if (what === 'names') for (const r of this.clinicNames()) yield [r.name, String(r.files), clinic.has(r.name) ? clinic.get(r.name) : ''];
     else for (const i of this.order) if (this.kind[i] !== 0 || this.flag[i] & 3) yield [this.path(i), this.what(i), this.why.get(i) || ''];
   }
@@ -190,12 +218,12 @@ async function newFolder(parent, name) { for (let k = 1; ; k++) { const n = k ==
 async function mayWrite(root, work) { if (!root) return ''; if (await root.isSameEntry(work)) return 'This is the DICOM folder. Choose another one.'; if (await root.resolve(work)) return 'This folder is inside the DICOM folder. Choose another one.'; if (await work.resolve(root)) return 'The DICOM folder is inside this folder. Choose another one.'; return ''; }
 
 // A zip file without compression, for browsers that cannot save to a folder. The images are not held in memory
-const ZIP_MAX = 0xFFFF0000;
+const ZIP_MAX = 0xFFFF0000, ZIP_MOST = 65534, TOO_BIG = 'A zip file can hold 4 GB. Choose a smaller folder.', TOO_MANY = 'A zip file can hold 65,534 files. Choose a smaller folder.', zipBad = (n, bytes) => n > ZIP_MOST ? TOO_MANY : bytes + n * 300 > ZIP_MAX ? TOO_BIG : '';
 // x.size is the size before compression, when the blob is compressed
 function zipOf(items, type) {
-  const parts = [], end = [], te = new TextEncoder(); let at = 0, cd = 0; const d = new Date(), time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate(); if (items.length > 65534) throw new Error('A zip file can hold 65,534 files. Choose a smaller folder.');
+  const parts = [], end = [], te = new TextEncoder(); let at = 0, cd = 0; const d = new Date(), time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate(); if (items.length > ZIP_MOST) throw new Error(TOO_MANY);
   for (const x of items) {
-    const name = te.encode(x.name.split('\\').join('/')), n = x.blob.size, a = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)); if (at + n + name.length + 30 > ZIP_MAX) throw new Error('A zip file can hold 4 GB. Choose a smaller folder.');
+    const name = te.encode(x.name.split('\\').join('/')), n = x.blob.size, a = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)); if (at + n + name.length + 30 > ZIP_MAX) throw new Error(TOO_BIG);
     a.setUint32(0, 0x04034B50, true); c.setUint32(0, 0x02014B50, true); c.setUint16(4, 20, true); for (const [v, o] of [[a, 4], [c, 6]]) { v.setUint16(o, 20, true); v.setUint16(o + 2, 0x0800, true); v.setUint16(o + 4, x.size === undefined ? 0 : 8, true); v.setUint16(o + 6, time, true); v.setUint16(o + 8, day, true); v.setUint32(o + 10, x.crc, true); v.setUint32(o + 14, n, true); v.setUint32(o + 18, x.size === undefined ? n : x.size, true); v.setUint16(o + 22, name.length, true); } c.setUint32(42, at, true);
     parts.push(a.buffer, name, x.blob); end.push(c.buffer, name); at += 30 + name.length + n; cd += 46 + name.length;
   }

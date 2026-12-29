@@ -2,30 +2,31 @@
 
 **[Open the page](https://timpan8.github.io/DICOM-Migrator-Web/)**
 
-The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator), in the browser. It finds broken files, puts clinic names in order, changes tags in copies, repairs files, unpacks archives, sorts images into folders and saves lists.
+The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator), in the browser. It finds broken files, puts clinic names in order, changes tags in copies, repairs files, unpacks archives, sorts images into folders and saves lists. At the end it makes one folder with everything.
 
 Everything happens on your computer. Nothing is uploaded, and the original files are never changed.
+
+Drop a folder on the page, or choose it. Then the page always shows the next step.
 
 ## The pages
 
 | Page | |
 |---|---|
-| **Scan** | Quick check reads the tags of every file. Full check reads all of every file. A new scan only reads new and changed files. |
-| **Clinics** | Links different spellings of the same clinic. |
-| **Change tags** | Writes the clinic names in the files, changes other tags, or takes new values from a CSV list. Starts with a test run and saves copies. |
-| **Send** | Looks like in the Windows program, but **does not work yet**. |
-| **Verify** | A report of what is done and what is left. Comparing with the PACS **does not work yet**. |
-| **Problem files** | Broken files, duplicates, files with the same ID but different content, and files that are not DICOM. |
+| **Overview** | What is in the folder, and the next step. A new scan only reads new and changed files. |
+| **Clinics** | Links different spellings of the same clinic. Every suggestion has a reason, and only those that are certain are ticked. |
+| **Change tags** | Writes the clinic names in the files, changes other tags, or takes new values from a CSV list. Shows what will change and saves copies. A copy is always made from the original with all changes, so a clinic that is changed later reaches it too. Warns when different patients would get the same patient ID. |
+| **Finish** | Makes one folder with everything: the corrected copies, and the originals of the rest. Shows what is left out and saves a report. |
+| **Problem files** | Broken files, duplicates, files with the same ID but different content, images that were not complete when they were sent, and files that are not DICOM. |
 | **Repair files** | Adds a missing file header or .dcm, in copies. |
 | **Unpack archives** | Unpacks zip files to a new folder and scans the images. |
 | **View and edit tags** | Shows the tags of one or many files and changes them in copies. |
 | **Sort into folders** | Copies images to folders that are built from the tags. |
 | **Export** | Any tags, studies, clinic names and problems to Excel, CSV or JSON. |
-| **Log**, **Settings** | The settings file is the same as in the Windows program. |
+| **Log**, **Settings** | Quick check reads the tags of every file, full check reads all of it. The settings file is the same as in the Windows program. |
 
 ## What it does not do
 
-- **It cannot send to a PACS or compare with one.** A browser cannot speak DICOM over the network. That needs a small local program, the bridge, which is planned but not built yet.
+- **It cannot send to a PACS or compare with one.** A browser cannot speak DICOM over the network. That needs a small local program, the bridge, which is planned but not built yet. The pages Send and Verify are hidden until then.
 - It never moves, deletes or overwrites files.
 - It does not remember a scan or the log when the tab is closed. Settings and clinic links can be saved to a file.
 - It is not made for archives with millions of files.
@@ -40,7 +41,7 @@ The tests save copies in the private storage of the browser, because a person ha
 
 ## Your files
 
-The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. Only the theme and the access mode are stored in the browser. The log does not hold patient names, but it holds file names. Lists and copies that you save can contain patient data.
+The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. Only the theme is stored in the browser. The log does not hold patient names, but it holds file names. Lists and copies that you save can contain patient data.
 
 ## Run
 

@@ -17,20 +17,20 @@ namespace Dm
                 w.Write(Path.GetFileName(p) + "|" + s + "\n");
             }
         }
-        public static void Texts(string file, string[] names)
+        public static void Texts(string file, string[] names, System.Collections.Hashtable known)
         {
             using (StreamWriter w = new StreamWriter(file, false, new UTF8Encoding(false)))
             {
-                List<NameRow> r = new List<NameRow>(); foreach (string n in names) { NameRow x = new NameRow(); x.Name = n; r.Add(x); } Names.Suggest(r, new System.Collections.Hashtable()); foreach (NameRow x in r) w.Write("name|" + Q(x.Name) + "|" + Q(x.Clinic) + "|" + x.How + "\n"); foreach (string n in names) w.Write("safe|" + Q(SortJob.Safe(n)) + "\n");
+                List<NameRow> r = new List<NameRow>(); foreach (string n in names) { NameRow x = new NameRow(); x.Name = n; r.Add(x); } Names.Suggest(r, known); foreach (NameRow x in r) w.Write("name|" + Q(x.Name) + "|" + Q(x.Clinic) + "|" + x.How + "|" + x.Why + "|" + x.Sure + "\n"); foreach (string n in names.Take(100)) w.Write("safe|" + Q(SortJob.Safe(n)) + "\n");
                 foreach (string v in new string[] { "20190314", "20190230", "2019-03-14", "20200229", "19000229", "", "123456789012345678", "a\\b" }) foreach (uint t in new uint[] { 0x00080020, 0x00080050, 0x00100020, 0x00101010 }) w.Write("check|" + Q(Tags.Check(t, Tags.Vr(t), v)) + "\n"); foreach (uint t in Tags.Known) w.Write("lock|" + Tags.Show(t) + "|" + Tags.Locked(t, Tags.Vr(t)) + "\n");
             }
         }
         public static string Scan(string dir, string home, Dictionary<string, string> clinic)
         {
             Directory.CreateDirectory(home); Scanner s = new Scanner(dir, home, false, null); s.Start(); if (!s.Join(120000)) throw new Exception("The scan did not finish"); if (s.Error.Length > 0) throw new Exception(s.Error); Catalog c = s.Result; foreach (string what in new string[] { "studies", "names", "problems" }) foreach (string f in new string[] { "csv", "json" }) { ListJob j = new ListJob(c, null, what, home + "\\" + what + "." + f, f, clinic); j.Start(); j.Join(60000); if (j.Error.Length > 0) throw new Exception(j.Error); }
-            SortJob o = new SortJob(c.Where(""), new string[] { "Clinic", "Patient ID", "Study date" }, home + "\\sorted", false, clinic); o.Start(); o.Join(120000);
+            SortJob o = new SortJob(c.Where("").Concat(c.Where("clash")).ToList(), new string[] { "Clinic", "Patient ID", "Study date" }, home + "\\sorted", false, clinic); o.Start(); o.Join(120000);
             EditJob e = new EditJob(c.Where(""), new List<Rule>(), clinic, dir, home + "\\copies", false, true, null); e.Start(); e.Join(60000);
-            foreach (string how in new string[] { "meta", "ext", "zip" }) { FixJob f = new FixJob(how, c.Where(how), dir, home + "\\fix-" + how, false); f.Start(); f.Join(60000); string x; List<string> l = new List<string>(); while (f.Log.TryDequeue(out x)) l.Add(x); File.WriteAllLines(home + "\\fix-" + how + ".txt", l.ToArray()); }
+            foreach (string how in new string[] { "meta", "ext", "zip" }) { Job f = how == "zip" ? (Job)new FixJob(how, c.Where(how), dir, home + "\\fix-" + how, false) : new RepairJob(c, null, c.Where(how), home + "\\fix-" + how, false, ""); f.Start(); f.Join(60000); string x; List<string> l = new List<string>(); while (f.Log.TryDequeue(out x)) l.Add(x); File.WriteAllLines(home + "\\fix-" + how + ".txt", l.ToArray()); }
             foreach (string per in new string[] { "file", "study", "patient" }) { ExportJob x = new ExportJob(dir, c.Where(""), new uint[] { 0x00100010, 0x00102201, 0x00080060 }, home + "\\tags-" + per + ".csv", "csv", per); x.Start(); x.Join(60000); if (x.Error.Length > 0) throw new Exception(x.Error); }
             return "{\"clash\":" + c.Clashes + ",\"changed\":" + e.Changed + ",\"images\":" + c.Images + ",\"studies\":" + c.Studies + ",\"patients\":" + c.Patients + ",\"broken\":" + c.Broken + ",\"dups\":" + c.Dups + ",\"noMeta\":" + c.NoMeta + ",\"noExt\":" + c.NoExt + ",\"zips\":" + c.Zips + ",\"others\":" + c.Others + ",\"size\":" + c.Size + "}";
         }

@@ -2,7 +2,7 @@
 // Small parts that every page uses: text, numbers, lists, questions and the log. Text is never read as HTML
 const $ = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const num = n => Math.round(n).toLocaleString('en-US'), plural = (n, s) => n === 1 ? '1 ' + s : num(n) + ' ' + (s.endsWith('study') || s === 'copy' ? s.slice(0, -1) + 'ies' : s + 's');
+const num = n => Math.round(n).toLocaleString('en-US'), plural = (n, s) => n === 1 ? '1 ' + s : num(n) + ' ' + (/(study|copy)$/.test(s) ? s.slice(0, -1) + 'ies' : s + 's');
 const size = b => { for (const u of ['bytes', 'KB', 'MB', 'GB']) { if (b < 1000) return (b < 10 && u !== 'bytes' ? b.toFixed(1) : b.toFixed(0)) + ' ' + u; b /= 1000; } return b.toFixed(1) + ' TB'; };
 const span = s => s < 60 ? Math.max(0, Math.round(s)) + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s' : Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min', two = n => String(n).padStart(2, '0'), stamp = (d, sec) => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + (sec ? ':' + two(d.getSeconds()) : '');
 const vis = (e, on) => { if (typeof e === 'string') e = $(e); e.hidden = !on; };
