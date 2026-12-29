@@ -59,7 +59,7 @@ function ask(title, lines, o = {}) {
 }
 const say = (title, lines) => ask(title, lines, { no: false }), problem = e => { const t = e && e.message || String(e); logAdd('Error', t); return say('That did not work', t); };
 
-// ---- the log. It never holds names of patients. It is only kept while the page is open
+// ---- the log. It never holds names of patients. It is saved in the work folder with the rest of the work
 const logRows = [], deeds = [];
 function logAdd(kind, text) { logRows.push({ time: stamp(new Date(), true), kind, text }); if (logRows.length > 100000) logRows.splice(0, 1000); if (typeof page !== 'undefined' && page === 'log') drawLog(); }
 

@@ -6,7 +6,7 @@ The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICO
 
 Everything happens on your computer. Nothing is uploaded, and the original files are never changed.
 
-Drop a folder on the page, or choose it. Then the page always shows the next step.
+Drop a folder on the page, or choose it. Then the page always shows the next step. The next time you can open the folder again and go on where you stopped.
 
 ## The pages
 
@@ -28,7 +28,6 @@ Drop a folder on the page, or choose it. Then the page always shows the next ste
 
 - **It cannot send to a PACS or compare with one.** A browser cannot speak DICOM over the network. That needs a small local program, the bridge, which is planned but not built yet. The pages Send and Verify are hidden until then.
 - It never moves, deletes or overwrites files.
-- It does not remember a scan or the log when the tab is closed. Settings and clinic links can be saved to a file.
 - It is not made for archives with millions of files.
 
 Use the Windows program for sending and for large archives.
@@ -41,7 +40,15 @@ The tests save copies in the private storage of the browser, because a person ha
 
 ## Your files
 
-The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. Only the theme is stored in the browser. The log does not hold patient names, but it holds file names. Lists and copies that you save can contain patient data.
+The files are read and changed in the browser on your computer. A Content-Security-Policy stops the page and its workers from connecting anywhere, and the tests check that. The browser remembers the settings, the clinic names and which folders were opened. **Forget everything** in Settings removes that.
+
+The work is saved in the work folder, never in the browser, because it contains patient data:
+
+- `DICOM-Migrator-session-….gz`: the scan and all corrections, so that you can go on the next time. Works in the same browser on the same computer
+- `Copies - changes.csv`: old and new values of every copy
+- `DICOM-Migrator-log.txt`: the log. It does not hold patient names, but it holds file names
+
+These files are not removed by the page. Delete them yourself when the work is finished. Other browsers than Chrome and Edge only remember the settings and the clinic names.
 
 ## Run
 

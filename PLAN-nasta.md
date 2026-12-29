@@ -1,6 +1,6 @@
 # Nästa plan för webbversionen
 
-2026-12-29. **Steg 1 och 2 är byggda i 0.4.** Resten är förslag. Webb 0.2.3 jämfördes med den senaste koden i PowerShell-versionen.
+2026-12-29. **Steg 1 och 2 är byggda i 0.4 och steg 3 i 0.5.** Resten är förslag. Webb 0.2.3 jämfördes med den senaste koden i PowerShell-versionen.
 
 **Mål:** så lik PowerShell-fönstret som är vettigt, men enklare. Det som inte fungerar i en webbläsare syns inte.
 
@@ -64,7 +64,7 @@ Testerna byts till den nya PowerShell-motorn, och de nya filtyperna läggs till.
 - Settings blir kort: Quick/Full, "Leave room for others", Import, Export, Forget everything. (S)
 - Dra in en mapp ska fungera även i Firefox och Safari. (M)
 
-## Steg 3: Minns till nästa gång (0.5)
+## Steg 3: Minns till nästa gång (klart, 0.5)
 
 - "Open again" för senaste mappen, plus inställningar och kliniknamn. Sparas i webbläsaren. (M)
 - Skanningen och rättningarna sparas som en fil **i arbetsmappen**, aldrig i webbläsaren, eftersom de innehåller patientuppgifter. (L)

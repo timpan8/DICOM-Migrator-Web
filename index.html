@@ -12,6 +12,7 @@
 <script src="engine.js" defer></script>
 <script src="worker.js" defer></script>
 <script src="catalog.js" defer></script>
+<script src="memory.js" defer></script>
 <script src="ui.js" defer></script>
 <script src="app.js" defer></script>
 </head>
@@ -46,7 +47,7 @@
   <section id="p-scan" hidden>
     <h1>Overview</h1>
     <div class="fill">
-      <div id="s-none" class="none"><div><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><h2>Where are the DICOM files?</h2><p>Drop a folder here, or choose it. Subfolders are included.</p><button id="s-choose" class="pri">Choose folder...</button><p class="d">Your files stay on this computer. The originals are never changed.</p></div></div>
+      <div id="s-none" class="none"><div><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h2.6a1.5 1.5 0 0 1 1 .4L8 4.2h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12zM1.5 6h4.6a1 1 0 0 0 .7-.3L8 4.4"/></svg><h2 id="s-none-t">Where are the DICOM files?</h2><p id="s-none-d">Drop a folder here, or choose it. Subfolders are included.</p><button id="s-last" class="pri" hidden>Open again</button><button id="s-choose" class="pri">Choose folder...</button><p class="d">Your files stay on this computer. The originals are never changed.</p></div></div>
       <div id="s-have">
         <div id="s-do" class="card row"><div class="grow"><h2 id="s-do-t"></h2><p id="s-do-d" class="d"></p></div><button id="s-do-go" class="pri"></button></div>
         <div id="tiles"></div>
@@ -176,8 +177,8 @@
         <label class="check"><input type="checkbox" id="x-low">Leave room for others that use the same disk</label></div>
       <h2>Program</h2>
       <div class="card set">
-        <div class="row"><div class="grow"><p>All settings and clinic links in one file</p><p class="d">The same file works in DICOM Migrator for Windows. This page forgets them when it is closed.</p></div><button id="x-imp">Import...</button><button id="x-exp">Export...</button></div>
-        <div class="row"><div class="grow"><p>Start over</p><p class="d">Forgets the folder, the clinics, the changes, the settings and the log. No files are deleted.</p></div><button id="x-forget">Forget everything...</button></div></div>
+        <div class="row"><div class="grow"><p>All settings and clinic links in one file</p><p class="d">The same file works in DICOM Migrator for Windows. They are also remembered in this browser.</p></div><button id="x-imp">Import...</button><button id="x-exp">Export...</button></div>
+        <div class="row"><div class="grow"><p>Start over</p><p class="d">Forgets the folders, the clinics, the changes, the settings and the log. No files are deleted.</p></div><button id="x-forget">Forget everything...</button></div></div>
     </div>
     <footer><span id="x-msg" role="status"></span></footer>
   </section>
