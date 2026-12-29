@@ -2,7 +2,7 @@
 // Reads and changes DICOM files. A translation of Head, Tags, Editor and SortJob in the Windows program, with the same rules and texts.
 // Everything is inside one function, so the page can start its workers from the same code (see worker.js).
 function DicomEngine() {
-  const Kind = { Ok: 0, NotDicom: 1, CutOff: 2, Damaged: 3, NoAccess: 4, Empty: 5, Zip: 6, Clash: 7, Held: 8 };   // Clash: another image has the same ID but other content. Held: a part of the image was missing and has been filled out
+  const Kind = { Ok: 0, NotDicom: 1, CutOff: 2, Damaged: 3, NoAccess: 4, Empty: 5, Zip: 6, Clash: 7, Held: 8, Left: 9 };   // Clash: another image has the same ID but other content. Left: another image with the same ID was chosen. Held: a part of the image was missing and has been filled out
   const PLAIN = new Set(['1.2.840.10008.1.2', '1.2.840.10008.1.2.1', '1.2.840.10008.1.2.2']), FIRST = 16 * 1024, MAXHEAD = 512 * 1024 * 1024, UNKNOWN = 0xFFFFFFFF;
   const TABLE = '00020010 UI Transfer syntax|00080005 CS Character set|00080008 CS Image type|00080012 DA Instance creation date|00080013 TM Instance creation time|00080016 UI SOP class|00080018 UI SOP instance UID|00080020 DA Study date|00080021 DA Series date|00080022 DA Acquisition date|00080023 DA Content date|00080030 TM Study time|00080031 TM Series time|00080032 TM Acquisition time|00080033 TM Content time|00080050 SH Accession number|00080060 CS Modality|00080064 CS Conversion type|00080068 CS Presentation intent|00080070 LO Manufacturer|00080080 LO Clinic name (institution)|00080081 ST Clinic address|00080090 PN Referring vet|00081010 SH Station|00081030 LO Study description|0008103E LO Series description|00081040 LO Department|00081048 PN Physician of record|00081050 PN Performing physician|00081060 PN Reading physician|00081070 PN Operator|00081090 LO Model|00100010 PN Patient name|00100020 LO Patient ID|00100021 LO Issuer of patient ID|00100030 DA Birth date|00100032 TM Birth time|00100040 CS Sex|00101000 LO Other patient IDs|00101001 PN Other patient names|00101010 AS Age|00101020 DS Size|00101030 DS Weight|00101040 LO Address|00102154 SH Phone|00102160 SH Ethnic group|00102201 LO Species|00102203 CS Neutered|00102292 LO Breed|00102297 PN Owner|00102298 CS Owner role|00104000 LT Patient comments|00120063 LO De-identification method|00180015 CS Body part|00180050 DS Slice thickness|00180060 DS KVP|00181000 LO Serial number|00181020 LO Software version|00181030 LO Protocol|00185100 CS Patient position|00185101 CS View position|0020000D UI Study instance UID|0020000E UI Series instance UID|00200010 SH Study ID|00200011 IS Series number|00200012 IS Acquisition number|00200013 IS Image number|00200020 CS Patient orientation|00200060 CS Laterality|00201206 IS Series in study|00201208 IS Images in study|00201209 IS Images in series|00204000 LT Image comments|00280002 US Samples per pixel|00280004 CS Photometric interpretation|00280008 IS Number of frames|00280010 US Rows|00280011 US Columns|00280030 DS Pixel spacing|00280100 US Bits allocated|00280101 US Bits stored|00280102 US High bit|00280103 US Pixel representation|00281050 DS Window center|00281051 DS Window width|00281052 DS Rescale intercept|00281053 DS Rescale slope|00282110 CS Lossy compression|00321032 PN Requesting physician|00321033 LO Requesting service|00321060 LO Requested procedure|00324000 LT Study comments|00380010 LO Admission ID|00380500 LO Patient state|00400254 LO Performed procedure|00401001 SH Requested procedure ID|7FE00010 OW Image';
   const DICT = new Map(); for (const s of TABLE.split('|')) DICT.set(parseInt(s.slice(0, 8), 16), [s.slice(9, 11), s.slice(12)]);
@@ -240,33 +240,48 @@ function DicomEngine() {
   }
 
   // ---- changes
-  // rule: { tag, how, find, value }. how: set, empty, replace, prefix, suffix, trim, map (value = Map)
-  function apply(r, v) {
-    switch (r.how) {
+  // rule: { tag, how, find, value, from, ifTag, ifHow, ifText, anon }. how: set, empty, replace, prefix, suffix, trim, map (value = Map), copy (from = the other tag), and those of wash.js: code, year, strip
+  // if...: only in files where another tag, or the same, has this value. at(tag) gives a value as it is after the rules before this one. Capital letters make no difference
+  function hits(r, at) {
+    if (!r.ifTag) return true; const v = (at(r.ifTag) || '').toUpperCase(), t = (r.ifText || '').toUpperCase(); switch (r.ifHow) { case 'has': return v.includes(t); case 'is': return v === t; case 'starts': return v.startsWith(t); case 'not': return !v.includes(t); case 'empty': return !v; case 'filled': return !!v; } throw new Error('The condition is not known: ' + r.ifHow);
+  }
+  function apply(r, v, at, when) {
+    if (!hits(r, when || at)) return v; switch (r.how) { case 'copy': return at(r.from) || v; case 'code': case 'year': return E.recode(r, v, at); case 'newid': return r.value || v;
       case 'set': return r.value; case 'empty': return ''; case 'replace': return r.find ? v.split(r.find).join(r.value) : v; case 'prefix': return !v || v.startsWith(r.value) ? v : r.value + v; case 'suffix': return !v || v.endsWith(r.value) ? v : v + r.value;
       case 'trim': return v.replace(/\s+/g, ' ').trim(); case 'map': return r.value.has(v) ? r.value.get(v) : v;
     } return v;
   }
   // The corrections of one more run on top of the earlier ones: { names: Map from the name in the file to the clinic, rules }. Copies are always made from the originals with all of them, and the newest wins
   // names of the new ones: a clinic that is the same as the name takes an earlier link away
-  const NONE = { names: new Map(), rules: [] }, idOf = r => [r.tag, r.how, r.find || '', r.how === 'map' ? [...r.value].join('\x1F') : r.value || ''].join('\x1E');
+  const NONE = { names: new Map(), rules: [], anon: null }, idOf = r => [r.tag, r.how, r.find || '', r.how === 'map' ? [...r.value].join('\x1F') : r.value || '', ...r.ifTag ? [r.ifTag, r.ifHow, r.ifText || ''] : [], ...r.from ? ['from', r.from] : []].join('\x1E');
   function merge(old, more) {
     const names = new Map(old.names); let rules = [...old.rules]; for (const [k, v] of more.names || []) if (k === v) names.delete(k); else names.set(k, v);
-    for (const r of more.rules || []) { const id = idOf(r); rules = rules.filter(x => idOf(x) !== id && !((r.how === 'set' || r.how === 'empty') && x.tag === r.tag)); if (r.how === 'map') rules = rules.map(x => x.how === 'map' && x.tag === r.tag ? { ...x, value: new Map([...x.value].filter(([k]) => !r.value.has(k))) } : x).filter(x => x.how !== 'map' || x.value.size); rules.push(r); } return { names, rules };
+    for (const r of more.rules || []) { const id = idOf(r); rules = rules.filter(x => idOf(x) !== id && !((r.how === 'set' || r.how === 'empty') && !r.ifTag && x.tag === r.tag)); if (r.how === 'map') rules = rules.map(x => x.how === 'map' && x.tag === r.tag ? { ...x, value: new Map([...x.value].filter(([k]) => !r.value.has(k))) } : x).filter(x => x.how !== 'map' || x.value.size); rules.push(r); } return { names, rules, anon: more.anon === undefined ? old.anon : more.anon };
   }
+  // anon: { kinds, secret }, or null. It is always done last, also after typed values, so an anonymised image stays anonymised
   // The rules for one file. typed: Map from tag to value from the tag editor, which wins
-  const rulesOf = (fix, typed) => [...fix.names.size ? [{ tag: 0x00080080, how: 'map', value: fix.names }] : [], ...fix.rules].filter(r => !typed || !typed.has(r.tag)).concat(typed ? [...typed].map(([tag, value]) => ({ tag, how: 'set', find: '', value })) : []);
+  const rulesOf = (fix, typed) => [...fix.names.size ? [{ tag: 0x00080080, how: 'map', value: fix.names, named: true }] : [], ...fix.rules].filter(r => !typed || !typed.has(r.tag)).concat(typed ? [...typed].map(([tag, value]) => ({ tag, how: tag === SOP ? 'newid' : 'set', find: '', value: tag === SOP ? '' : value })) : []).concat(fix.anon ? E.anonRules(fix.anon.kinds, fix.anon.secret) : []);
+  // A new ID for an image that has the same one as another image. The same file always gets the same, so a PACS never gets it twice. sha: of the whole file
+  const SOP = 0x00080018, digest = async b => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
+  async function newId(sop, blob) { const h = await digest(join([Latin.write(sop + '|'), await digest(await blob.arrayBuffer())])); h[6] = h[6] & 15 | 0x80; h[8] = h[8] & 63 | 0x80; return '2.25.' + BigInt('0x' + [...h.subarray(0, 16)].map(x => hex(x, 2)).join('')); }
+  // The file header with another ID. Everything else in it is copied as it is
+  function idHeader(h, uid) {
+    if (h.deflated) throw new Error('The whole file is compressed, so it cannot get a new ID. Choose one of the images instead'); const id = element(0x00020003, 'UI', bytes(uid, 'UI', Latin), true, false), o = []; let put = false, first = h.dataStart; for (const e of h.E) { if (e.pos >= h.dataStart) break; if (e.pos < first) first = e.pos; if (e.tag === 0x00020000) continue; if (e.tag >= 0x00020003 && !put) { put = true; o.push(id); } if (e.tag !== 0x00020003) o.push(h.B.subarray(e.pos, e.end)); }
+    if (!put && o.length) o.push(id); const m = join(o), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, m.length, true); return join([h.B.subarray(0, first), ...m.length ? [element(0x00020000, 'UL', n, true, false), m] : []]);
+  }
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   // Part of the old text is kept, so it must have been understood completely
   function readable(h, i, old) { const e = h.E[i], b = h.B; let p = e.val, q = e.end, high = false; for (let k = p; k < q; k++) if (b[k] > 126) high = true; if (!high) return true; while (q > p && (b[q - 1] === 0 || b[q - 1] === 32)) q--; while (p < q && (b[p] === 0 || b[p] === 32)) p++; const w = h.charset().write(old); return !!w && same(w, b.subarray(p, q)); }
   function plan(h, rules) {
-    const o = [], unread = t => new Error('The characters in ' + show(t) + ' cannot be read with the character set of the file');
+    let named = false; const o = [], at = t => { const c = o.find(x => x.tag === t); return c ? c.neu : h.str(t); }, when = t => named && t === 0x00080080 ? h.str(t) : at(t);   // conditions see the clinic name that the file has
+    const unread = t => new Error('The characters in ' + show(t) + ' cannot be read with the character set of the file');
     for (const r of rules) {
-      const i = h.find(r.tag), vr = i >= 0 ? h.vrOf(i) : dictVr(r.tag); let c = o.find(x => x.tag === r.tag); const old = i >= 0 ? h.at(i) : '', now = c ? c.neu : old, v = apply(r, now);
-      if ((i < 0 && !v) || v === now) continue; if (locked(r.tag, vr)) throw new Error(show(r.tag) + ' cannot be changed'); const bad = check(r.tag, vr, v); if (bad) throw new Error(bad); if (v.includes('\uFFFD')) throw unread(r.tag);
-      if (!c && i >= 0 && ['replace', 'prefix', 'suffix', 'trim'].includes(r.how) && !readable(h, i, old)) throw unread(r.tag); if (!c) { c = { tag: r.tag, old, neu: '' }; o.push(c); } c.neu = v;
+      if (r.how === 'strip') { const bad = E.wash(h, r.value.split(','), o); if (bad) throw new Error(bad); continue; }
+      const i = h.find(r.tag), vr = i >= 0 ? h.vrOf(i) : dictVr(r.tag); let c = o.find(x => x.tag === r.tag); const old = i >= 0 ? h.at(i) : '', now = c ? c.neu : old, v = apply(r, now, at, when) || ''; if (r.tag === 0x00080080) named = !!r.named;
+      if ((i < 0 && !v) || v === now) continue; if (r.how !== 'newid' && locked(r.tag, vr)) throw new Error(show(r.tag) + ' cannot be changed'); const bad = check(r.tag, vr, v); if (bad) throw new Error(bad); if (v.includes('\uFFFD')) throw unread(r.tag);
+      if (!c && i >= 0 && ['replace', 'prefix', 'suffix', 'trim'].includes(r.how) && !readable(h, i, old)) throw unread(r.tag); if (!c) { c = { tag: r.tag, old, neu: '' }; o.push(c); } c.neu = v; if (r.anon) c.anon = true; if (v) { c.gone = false; c.raw = null; }
     }
-    return o.filter(x => x.old !== x.neu);
+    return o.filter(x => x.old !== x.neu || x.gone);
   }
   function bytes(v, vr, enc) { const b = enc.write(v); if (!b) throw new Error('The characters in ' + v + ' cannot be written'); if (!(b.length & 1)) return b; const o = new Uint8Array(b.length + 1); o.set(b); o[b.length] = vr === 'UI' ? 0 : 32; return o; }
   function element(tag, vr, v, expl, big) {
@@ -274,7 +289,14 @@ function DicomEngine() {
     if (!expl) d.setUint32(4, v.length, !big); else { o[4] = vr.charCodeAt(0); o[5] = vr.charCodeAt(1); if (long) d.setUint32(8, v.length, !big); else { if (v.length > 65534) throw new Error('The value is too long for ' + show(tag)); d.setUint16(6, v.length, !big); } }
     o.set(v, o.length - v.length); return o;
   }
+  // The file header of an anonymised file: an empty beginning, and without what programs may have written there themselves
+  function bareHeader(b, end) {
+    const d = new DataView(b.buffer, b.byteOffset, b.byteLength), o = []; let p = 132, n = 0, len = -1; while (p + 8 <= end) { const e = b[p + 2] | b[p + 3] << 8, long = ['OB', 'UN', 'OW', 'SQ', 'UT'].includes(ascii(b, p + 4, p + 6)), k = long ? 12 + (p + 12 <= end ? d.getUint32(p + 8, true) : end) : 8 + d.getUint16(p + 6, true); if (p + k > end) throw new Error('The file header is damaged'); if (e === 0 && k === 12) len = n + 8; if (e < 0x13) { o.push(b.slice(p, p + k)); n += k; } p += k; }
+    const m = join([new Uint8Array(128), b.subarray(128, 132), ...o]); if (len >= 0) new DataView(m.buffer).setUint32(132 + len, n - len - 4, true); return m;
+  }
+  const isAnon = l => l.some(c => c.anon);
   // The new beginning of the data: everything before the image. Untouched tags are copied byte by byte. For compressed (deflated) files it is the beginning after unpacking
+  // A change can also take the whole tag away (gone), or have the whole tag as it is written (raw)
   function build(h, changes) {
     let enc = h.charset(), setCs = false;
     if (changes.some(c => /[^\x00-\x7E]/.test(c.neu))) {
@@ -284,26 +306,27 @@ function DicomEngine() {
       else if (cs.endsWith('IR 87') || cs.endsWith('IR 149')) throw new Error('The character set ' + cs + ' needs codes between the letters. Only plain letters can be written');
       for (const c of changes) { const b = enc.write(c.neu); if (!b || c.neu.includes('\uFFFD') || (cs.endsWith('IR 13') && b.length !== c.neu.length)) throw new Error('The ' + c.neu.length + ' characters for ' + show(c.tag) + ' ' + nameOf(c.tag) + (none ? ' do not fit ISO 8859-1' : ' do not fit the character set of the file')); }
     }
-    const put = new Map(changes.map(c => [c.tag, c.neu])); if (setCs) put.set(0x00080005, 'ISO_IR 100'); const groups = new Set([...put.keys()].map(group)), add = [...put.keys()].filter(t => h.find(t) < 0).sort((a, b) => a - b), done = new Set(), end = h.bodyStart, out = []; let from = 0;
+    const own = changes.filter(c => c.gone || c.raw), raw = new Map(own.map(c => [c.tag, c.gone ? null : c.raw])), put = new Map(changes.filter(c => !raw.has(c.tag)).map(c => [c.tag, c.neu])); if (setCs) put.set(0x00080005, 'ISO_IR 100'); const groups = new Set([...put.keys(), ...raw.keys()].map(group)), add = [...put.keys()].filter(t => h.find(t) < 0).sort((a, b) => a - b), done = new Set(), end = h.bodyStart, out = []; let from = 0, top = null; if (put.has(SOP)) top = idHeader(h, put.get(SOP)); if (h.hasMeta && !h.deflated && h.dataStart >= 132 && isAnon(changes)) top = bareHeader(top || h.B, top ? top.length : h.dataStart); if (top) { out.push(top); from = h.dataStart; }
     const copy = to => { if (to > from) out.push(h.B.subarray(from, to)); }, write = (tag, vr) => { if (vr === 'UN') vr = 'LO'; out.push(element(tag, vr, bytes(put.get(tag), vr, enc), h.explicit, h.big)); };
     for (let i = 0; i < h.E.length; i++) {
       const e = h.E[i]; if (group(e.tag) < 8 && e.pos < h.dataStart) continue; if (e.pos >= end) break;
       while (add.length && add[0] < e.tag) { copy(e.pos); from = e.pos; const t = add.shift(); write(t, dictVr(t)); }
       if ((low(e.tag) === 0 && groups.has(group(e.tag))) || e.tag === 0x00080001) { copy(e.pos); from = e.end; }   // the old length of the group is no longer right and is optional
+      else if (raw.has(e.tag)) { copy(e.pos); from = e.end; if (raw.get(e.tag) && !done.has(e.tag)) { done.add(e.tag); out.push(raw.get(e.tag)); } }
       else if (put.has(e.tag)) { copy(e.pos); from = e.end; if (!done.has(e.tag)) { done.add(e.tag); write(e.tag, h.vrOf(i)); } }   // a tag that is there twice is written once
     }
     copy(end); for (const t of add) write(t, dictVr(t)); return join(out);
   }
   const join = a => { let n = 0; for (const x of a) n += x.length; const o = new Uint8Array(n); n = 0; for (const x of a) { o.set(x, n); n += x.length; } return o; };
   // The whole new file. body = what follows the tags in the old file, never read here
-  async function whole(h, head, body) {
+  async function whole(h, head, body, changes = []) {
     if (!h.deflated) return new Blob([head, body]); if (h.N > 256 * 1024 * 1024) throw new Error('The compressed file is too large to change');
-    const o = await flow(join([head, h.B.subarray(h.bodyStart)]), new CompressionStream('deflate-raw'), 1024 * 1024 * 1024); return new Blob([h.raw, o, new Uint8Array(o.length + h.raw.length & 1)]);
+    const o = await flow(join([head, h.B.subarray(h.bodyStart)]), new CompressionStream('deflate-raw'), 1024 * 1024 * 1024); const m = isAnon(changes) && h.raw.length > 132 ? bareHeader(h.raw, h.raw.length) : h.raw; return new Blob([m, o, new Uint8Array(o.length + m.length & 1)]);
   }
   // Reads the new file and compares. h = the old file, head = what build gave
   async function verify(h, x, head, changes) {
     const no = t => { throw new Error('The check of the new file failed' + (t ? ': ' + t : '')); }; if (x.kind !== Kind.Ok) no(x.why); if (x.deflated !== h.deflated || x.N < head.length || !same(x.B.subarray(0, head.length), head)) no();
-    if (x.pixelPos >= 0 !== h.pixelPos >= 0 || x.pixelLen !== h.pixelLen || x.sop() !== h.sop()) no(); if (h.deflated && !same(x.B.subarray(head.length), h.B.subarray(h.bodyStart))) no(); for (const c of changes) if (x.E.filter(e => e.tag === c.tag).length !== 1 || x.str(c.tag) !== c.neu.replace(/^ +| +$/g, '')) no(show(c.tag));
+    const id = changes.find(c => c.tag === SOP), sop = id ? id.neu : h.sop(); if (x.pixelPos >= 0 !== h.pixelPos >= 0 || x.pixelLen !== h.pixelLen || x.sop() !== sop || id && h.hasMeta && x.str(0x00020003) !== sop) no(); if (h.deflated && !same(x.B.subarray(head.length), h.B.subarray(h.bodyStart))) no(); for (const c of changes) { const n = x.E.filter(e => e.tag === c.tag).length; if (c.gone ? n : n !== 1 || !c.raw && x.str(c.tag) !== c.neu.replace(/^ +| +$/g, '')) no(show(c.tag)); }
   }
   // Header for a file that has none
   function metaHeader(h) {
@@ -314,7 +337,10 @@ function DicomEngine() {
   const mayHeader = h => h.hasMeta ? 'The file already has a header' : h.guessed || h.deflated || !h.ts ? 'How the image is stored is not known, so a header would only be a guess' : !h.str(0x00080016) || !h.str(0x00080018) ? 'The type or the ID of the image is missing' : '';
 
   // ---- folder names for sorting
-  const LEVELS = ['Clinic', 'Patient ID', 'Patient', 'Study date', 'Year', 'Modality', 'Study', 'Series'];
+  // A level is one of these, or the number of any tag, for example 0010,2297
+  const LEVEL = { Clinic: 0x00080080, 'Patient ID': 0x00100020, Patient: 0x00100020, Owner: 0x00102297, 'Study date': 0x00080020, Year: 0x00080020, 'Year and month': 0x00080020, Modality: 0x00080060, 'Study description': 0x00081030, 'Series description': 0x0008103E, 'Accession number': 0x00080050, Station: 0x00081010, 'Referring vet': 0x00080090, Study: 0x0020000D, Series: 0x0020000E }, LEVELS = Object.keys(LEVEL), isLevel = l => typeof l === 'string' && (l in LEVEL || parseTag(l) > 0 && parseTag(l) < 0x7FE00000);
+  // The tags that the scan does not keep. The files have to be read for them
+  const farTags = levels => [...new Set(levels.map(l => LEVEL[l] || parseTag(l)).filter(t => !META.includes(t)))], levelName = l => { if (l in LEVEL) return l; const t = parseTag(l), n = DICT.get(t); return n ? n[1] : show(t); };
   // A name that Windows can use for a file or a folder. A name that is cut gets a number, so two long names never become the same folder
   function safe(s, max = 80) {
     let r = ''; for (const c of s.trim()) r += c.length === 2 ? c : /[\x00-\x1F"<>|:*?\\/\uD800-\uDFFF]/.test(c) ? '_' : c; r = r.replace(/[. ]+$/, '');
@@ -324,17 +350,19 @@ function DicomEngine() {
   // Where a file in an archive ends up below the folder. Never outside it. The extension is kept when the name is long
   function inside(full) { const x = full.split(/[/\\]/).filter(y => { y = y.trim(); return y && y !== '.' && y !== '..'; }); return x.map((s, i) => { let ext = ''; const d = s.lastIndexOf('.'); if (i === x.length - 1 && s.length > 180 && d > 0 && s.length - d <= 12) { ext = safe(s.slice(d + 1), 12); if (ext) ext = '.' + ext; s = s.slice(0, d); } return (safe(s, 180) || '_') + ext; }); }
   // clinic: the name of the clinic. mixed: patient IDs, see mixedIds
-  function level(m, l, clinic, mixed) {
-    let v = '', d = m[3].trim(); const id = m[12].trim(), name = m[11].trim(); if (/^.{4}\..{2}\../.test(d) && d.length === 10) d = d.replace(/\./g, ''); if (/^\d{8}$/.test(d)) d = d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6);
-    switch (l) { case 'Clinic': v = clinic; break; case 'Patient ID': v = id; break; case 'Patient': v = !name ? id : !id ? name + ' (no ID)' : name + ' ' + id; break; case 'Year': v = d.length >= 4 ? d.slice(0, 4) : ''; break; case 'Study date': v = d; break; case 'Modality': v = m[5]; break; case 'Study': v = m[17]; break; case 'Series': v = m[18]; break; }
-    v = v.trim(); let s = safe(v); if (!s && !v) return 'Unknown ' + (l === 'Year' || l === 'Study date' ? 'date' : l[0].toLowerCase() + l.slice(1));
+  // o: { tidy: Bella^Demo is written Bella Demo, get(tag) = the value of a tag that the scan does not keep }
+  const iso = d => { if (/^.{4}\..{2}\../.test(d) && d.length === 10) d = d.replace(/\./g, ''); return /^\d{8}$/.test(d) ? d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6) : d; }, neat = v => v.split(/[\^ ]+/).filter(Boolean).join(' ');
+  function level(m, l, clinic, mixed, o) {
+    const tag = LEVEL[l] || parseTag(l), k = META.indexOf(tag), own = !(l in LEVEL), day = LEVEL[l] === 0x00080020, date = own && dictVr(tag) === 'DA', who = l === 'Patient' || l === 'Owner' || LEVEL[l] === 0x00100020 || own && group(tag) === 0x0010 && !date, id = m[12].trim(); let v = (k >= 0 ? m[k] : o && o.get(tag) || '').trim(), name = m[11].trim(); if (day || date) v = iso(v); if (o && o.tidy) { name = neat(name); if (l === 'Owner') v = neat(v); }
+    switch (l) { case 'Clinic': v = clinic; break; case 'Patient': v = !name ? id : !id ? name + ' (no ID)' : name + ' ' + id; break; case 'Year': v = v.length >= 4 ? v.slice(0, 4) : ''; break; case 'Year and month': v = v.length >= 7 ? v.slice(0, 7) : ''; break; }
+    v = v.trim(); let s = safe(v); if (!s && !v) { const n = levelName(l); return safe('Unknown ' + (day ? 'date' : /^\p{Lu}[^\p{Lu}]/u.test(n) ? n[0].toLowerCase() + n.slice(1) : n)); }
     // Two patients can have the same name when signs that Windows does not allow are replaced: A/1 and A:1. Then the folder also gets a number made from the whole value, the same every time
-    if ((l === 'Patient ID' || l === 'Patient') && (s !== v || (l === 'Patient' && id.includes(' ')) || (mixed && mixed.has(id.toUpperCase())))) s += '~' + (key(v) & 0xFFFFFFFFn).toString(16).padStart(8, '0'); return s || '_';
+    if (who && (s !== v || (l === 'Patient' && id.includes(' ')) || (mixed && mixed.has((l === 'Patient' ? id : v).toUpperCase())))) s += '~' + (key(v) & 0xFFFFFFFFn).toString(16).padStart(8, '0'); return s || '_';
   }
   const key = s => { const M = 0xFFFFFFFFFFFFFFFFn, C = 0xD6E8FEB86659FD93n; let y = 0x9E3779B97F4A7C15n; for (let i = 0; i < s.length; i++) { y = (y + BigInt(s.charCodeAt(i) + 1)) * C & M; y ^= y >> 32n; } y = (y + 65537n) * C & M; return y ^ y >> 29n; };
   // Windows does not see the difference between ab1 and AB1, but they are two patients
   function mixedIds(ids) { const first = new Map(), o = new Set(); for (const s of ids) { if (!/\p{L}/u.test(s)) continue; const u = s.toUpperCase(), a = first.get(u); if (a === undefined) first.set(u, s); else if (a !== s) o.add(u); } return o; }
-  const folder = (m, levels, clinic, mixed) => levels.map(l => level(m, l, clinic, mixed));
+  const folder = (m, levels, clinic, mixed, o) => levels.map(l => level(m, l, clinic, mixed, o));
 
   // ---- clinic names that belong together
   // A translation of Likeness and Names in the Windows program. Names are compared word by word. A place or another word of its own counts three times as much as words like clinic
@@ -484,6 +512,8 @@ function DicomEngine() {
     let a = 0x9E3779B9, b = 0x243F6A88, c = 0xB7E15162, d = 0xDEADBEEF; for (let i = 0; i < s.length; i++) { const k = s.charCodeAt(i); a = b ^ Math.imul(a ^ k, 597399067); b = c ^ Math.imul(b ^ k, 2869860233); c = d ^ Math.imul(c ^ k, 951274213); d = a ^ Math.imul(d ^ k, 2716044179); }
     a = Math.imul(c ^ a >>> 18, 597399067); b = Math.imul(d ^ b >>> 22, 2869860233); c = Math.imul(a ^ c >>> 17, 951274213); d = Math.imul(b ^ d >>> 19, 2716044179); a ^= b ^ c ^ d; return [a >>> 0, (b ^ a) >>> 0, (c ^ a) >>> 0, ((d ^ a) >>> 0) || 1];
   }
-  return { NONE, merge, rulesOf, idOf, Kind, META, DICT, TABLE, MAXLEN, LEVELS, Head, apply, plan, build, check, locked, nameOf, dictVr, show, parseTag, safe, folder, mixedIds, suggest, table, hash, whole, verify, metaHeader, mayHeader, inside, contents, crc, xml, rowsOf, mergeRows, numbered };
+  // What wash.js, repair.js and pixels.js use. They add their own functions to the same object
+  const base = { element, bytes, join, Latin, trim, ascii, group, low, hex, vr2, LONG, UNKNOWN, PLAIN, MAXHEAD, flow, same, up, item, isDate, charset, number };
+  const E = { base, NONE, merge, rulesOf, idOf, Kind, META, DICT, TABLE, MAXLEN, LEVELS, Head, apply, plan, build, check, locked, nameOf, dictVr, show, parseTag, safe, folder, mixedIds, suggest, table, hash, whole, verify, metaHeader, mayHeader, inside, contents, crc, xml, rowsOf, mergeRows, numbered, newId, SOP, isLevel, levelName, farTags }; return E;
 }
 if (typeof module !== 'undefined') module.exports = DicomEngine;

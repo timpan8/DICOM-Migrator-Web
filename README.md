@@ -2,7 +2,7 @@
 
 **[Open the page](https://timpan8.github.io/DICOM-Migrator-Web/)**
 
-The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator), in the browser. It finds broken files, puts clinic names in order, changes tags in copies, repairs files, unpacks archives, sorts images into folders and saves lists. At the end it makes one folder with everything.
+The same program as [DICOM Migrator for Windows](https://github.com/timpan8/DICOM-Migrator), in the browser. It finds broken files, puts clinic names in order, changes tags in copies, anonymises them, repairs files, unpacks archives, sorts images into folders, makes ordinary pictures and saves lists. At the end it makes one folder with everything.
 
 Everything happens on your computer. Nothing is uploaded, and the original files are never changed.
 
@@ -12,16 +12,17 @@ Drop a folder on the page, or choose it. Then the page always shows the next ste
 
 | Page | |
 |---|---|
-| **Overview** | What is in the folder, and the next step. A new scan only reads new and changed files. |
+| **Overview** | What is in the folder, and the next step. Finds patients, IDs and dates. A new scan only reads new and changed files. |
 | **Clinics** | Links different spellings of the same clinic. Every suggestion has a reason, and only those that are certain are ticked. |
-| **Change tags** | Writes the clinic names in the files, changes other tags, or takes new values from a CSV list. Shows what will change and saves copies. A copy is always made from the original with all changes, so a clinic that is changed later reaches it too. Warns when different patients would get the same patient ID. |
+| **Change tags** | Writes the clinic names in the files, changes other tags, or takes new values from a list that you paste or open. A change can be made only when another tag has a certain value. **Anonymise the copies** takes away names, IDs and other things that tell who the patient is. Shows what will change and saves copies. A copy is always made from the original with all changes, so a clinic that is changed later reaches it too. Warns when different patients would get the same patient ID. |
 | **Finish** | Makes one folder with everything: the corrected copies, and the originals of the rest. Shows what is left out and saves a report. |
-| **Problem files** | Broken files, duplicates, files with the same ID but different content, images that were not complete when they were sent, and files that are not DICOM. |
-| **Repair files** | Adds a missing file header or .dcm, in copies. |
-| **Unpack archives** | Unpacks zip files to a new folder and scans the images. |
-| **View and edit tags** | Shows the tags of one or many files and changes them in copies. |
-| **Sort into folders** | Copies images to folders that are built from the tags. |
-| **Export** | Any tags, studies, clinic names and problems to Excel, CSV or JSON. |
+| **Problem files** | Broken files, duplicates and files that are not DICOM. Files with the same ID but different content are shown beside each other, and you choose one, all or none. |
+| **Repair files** | Repairs headers, IDs, tags, cut off images and extra data at the end, in copies that then take the place of the originals. Images where a part had to be filled out with black are left out until you allow them. |
+| **Unpack archives** | Shows which zip files have images, unpacks them to a new folder and scans the images. |
+| **View and edit tags** | Shows the image and the tags of a file, and changes tags in copies of one or many files. |
+| **Sort into folders** | Copies images to folders that are built from any tags. Shows an example with your files first. |
+| **Convert to images** | Makes JPG or PNG of the images, and MP4 of films. |
+| **Export** | Studies, any tags, clinic names and problems to Excel, CSV or JSON, for all or one clinic. |
 | **Log**, **Settings** | Quick check reads the tags of every file, full check reads all of it. The settings file is the same as in the Windows program. |
 
 ## What it does not do
@@ -31,6 +32,14 @@ Drop a folder on the page, or choose it. Then the page always shows the next ste
 - It is not made for archives with millions of files.
 
 Use the Windows program for sending and for large archives.
+
+## Anonymised copies
+
+The rules are those of the Windows program, see its [list of what goes and what stays](https://github.com/timpan8/DICOM-Migrator/blob/main/docs/anonymise.md). In a few unusual files more is taken away here. Look at the result before you give it to somebody.
+
+- Dates of studies, UIDs and text that is a part of the picture stay. The names of DICOM files and folders are not changed.
+- Images that cannot be anonymised safely, for example reports, are left out.
+- Only give others the folder that **Finish** or **Convert to images** makes. The rest of the work folder has the names, and the session file has the secret behind the codes.
 
 ## Browsers
 
@@ -45,7 +54,7 @@ The files are read and changed in the browser on your computer. A Content-Securi
 The work is saved in the work folder, never in the browser, because it contains patient data:
 
 - `DICOM-Migrator-session-….gz`: the scan and all corrections, so that you can go on the next time. Works in the same browser on the same computer
-- `Copies - changes.csv`: old and new values of every copy
+- `Copies - changes.csv`: old and new values of every copy. Not written when the copies are anonymised
 - `DICOM-Migrator-log.txt`: the log. It does not hold patient names, but it holds file names
 
 These files are not removed by the page. Delete them yourself when the work is finished. Other browsers than Chrome and Edge only remember the settings and the clinic names.

@@ -10,6 +10,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 <script src="engine.js" defer></script>
+<script src="wash.js" defer></script>
+<script src="repair.js" defer></script>
+<script src="pixels.js" defer></script>
+<script src="film.js" defer></script>
 <script src="worker.js" defer></script>
 <script src="catalog.js" defer></script>
 <script src="memory.js" defer></script>
@@ -34,6 +38,7 @@
     <button data-page="unpack"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12a.5.5 0 0 1 .5.5v2.2a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5V2.5A.5.5 0 0 1 2 2zM2.5 5.2v7.3A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5V5.2M6.5 8h3"/></svg><span>Unpack archives</span></button>
     <button data-page="tags"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v8a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12V4A1.5 1.5 0 0 1 3 2.5zM4 5h8v2H4zM4 9h3.6M4 11h3.6M9.6 9H12v2H9.6z"/></svg><span>View and edit tags</span></button>
     <button data-page="sort"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13.6V2.4M2 5.4l3-3 3 3M11 2.4v11.2M8 10.6l3 3 3-3"/></svg><span>Sort into folders</span></button>
+    <button data-page="convert"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10A1.5 1.5 0 0 1 14.5 4v8a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12V4A1.5 1.5 0 0 1 3 2.5zM2 12.4l3.8-4 2.6 2.7 2-2 3.6 3.4M10.6 5.8v.1"/></svg><span>Convert to images</span></button>
     </div>
     <hr>
     <button data-page="export"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.2v9.6M4 8h10.4M11 4.6 14.4 8 11 11.4"/></svg><span>Export</span></button>
@@ -51,6 +56,7 @@
       <div id="s-have">
         <div id="s-do" class="card row"><div class="grow"><h2 id="s-do-t"></h2><p id="s-do-d" class="d"></p></div><button id="s-do-go" class="pri"></button></div>
         <div id="tiles"></div>
+        <div class="card" id="s-search"><input id="s-find" type="search" placeholder="Find a patient, an ID or a date" aria-label="Find a patient, an ID or a date"><p id="s-found-t" class="d"></p><div id="s-found"></div></div>
         <div class="card row"><div class="grow"><p id="s-path" class="path"></p><p id="s-when" class="d"></p></div><button id="s-dir">Change folder...</button><button id="s-go">Scan again</button></div>
       </div>
     </div>
@@ -71,7 +77,7 @@
   <section id="p-change" data-need hidden>
     <h1>Change tags</h1>
     <div class="fill col">
-      <div class="card"><label class="check top"><input type="checkbox" id="g-names" checked><span>Write the clinic name in the files<span id="g-names-text" class="d"></span></span></label><div id="g-rules"></div><div class="row left"><button id="g-add">Change another tag</button><button id="g-csv">From a list (CSV)...</button></div></div>
+      <div class="card"><label class="check top"><input type="checkbox" id="g-names" checked><span>Write the clinic name in the files<span id="g-names-text" class="d"></span></span></label><div id="g-rules"></div><div class="row left"><button id="g-add">Change another tag</button><button id="g-csv">From a list...</button></div><hr><label class="check top"><input type="checkbox" id="g-anon"><span>Anonymise the copies<span class="d">Takes away names, IDs and other things that tell who the patient is.</span></span></label><div id="g-anon-more"><div class="row"><p id="g-anon-t" class="d grow"></p><button id="g-anon-pick" class="link">Choose what...</button></div><div id="g-anon-kinds"></div></div></div>
       <div id="g-list"></div><datalist id="tags"></datalist>
       <div id="g-join" class="card"><p id="g-join-t" class="warn"></p><label class="check"><input type="checkbox" id="g-same">They are the same patient</label></div>
       <div class="card"><div class="row"><div class="grow"><p id="g-where">Corrected copies are saved in</p><div class="row tight"><p id="g-path" class="path grow"></p><button id="g-dir" class="link">Change...</button></div><p id="g-msg" class="d" role="status"></p></div><button id="g-test">Test again</button><button id="g-save" class="pri">Save copies</button></div>
@@ -112,7 +118,7 @@
     <div class="fill col">
       <div id="y-wait" class="card row"><div class="grow"><strong class="warn">Some choices are not in the images yet</strong><p class="d">Clinic names or changes of tags have been chosen but no copies have been saved.</p></div><button id="y-change">Go to Change tags</button></div>
       <div id="y-held" class="card row"><p id="y-held-t" class="grow"></p><button id="y-as" class="link">Use them as they are</button><button id="y-fix">Finish corrections</button></div>
-      <div class="card"><strong>One folder with everything</strong><p id="y-d"></p><div class="row tight"><p id="y-path" class="path grow"></p><button id="y-dir" class="link">Change...</button><button id="y-sort" class="link">Sort into other folders</button></div></div>
+      <div class="card"><strong>One folder with everything</strong><p id="y-d"></p><div class="row tight"><p id="y-path" class="path grow"></p><button id="y-dir" class="link">Change...</button><button id="y-sort" class="link">Sort into other folders</button></div><p id="y-anon" class="warn">The images are anonymised. The names of files and folders are not changed, and text in the picture stays. Only give others this folder: the rest of the work folder has the names.</p></div>
       <h2 id="y-left-h">Left out</h2><div id="y-left" class="small"></div>
       <h2>What has been done</h2><div id="y-done"></div>
       <div class="card row"><div class="grow"><p>Is the archive very large, or do you want to send it to a PACS?</p><p class="d">Continue in DICOM Migrator for Windows. The settings file takes your clinics and changes with it.</p></div><button id="y-set">Save settings...</button></div>
@@ -125,17 +131,19 @@
     <div class="fill col">
       <div id="f-tabs" class="tabs" role="tablist"></div>
       <p id="f-text" class="lead"></p><p id="f-none" class="mut"></p>
+      <div id="f-bar" class="row bar"><label class="check"><input type="checkbox" id="f-all"><span id="f-all-t"></span></label><span class="grow"></span><input id="f-find" type="search" placeholder="Search" aria-label="Search files"></div>
       <div id="f-list"></div>
+      <div id="f-sets"></div><div id="f-two" class="card"></div>
       <div id="f-to" class="card row"><div class="grow"><p id="f-to-t" class="d"></p><p id="f-path" class="path"></p></div><button id="f-dir">Change...</button></div>
     </div>
-    <footer><span id="f-msg" role="status"></span><button id="f-go" class="pri"></button></footer>
+    <footer><span id="f-msg" role="status"></span><button id="f-undo" class="link">Undo the choice</button><button id="f-nobody">Use none</button><button id="f-both">Keep all</button><button id="f-go" class="pri"></button></footer>
   </section>
 
   <section id="p-tags" hidden>
     <h1>View and edit tags</h1>
     <div class="fill col">
-      <div class="card row"><div class="grow"><p id="t-path" class="path"></p><p id="t-n" class="d"></p></div><button id="t-file">Choose files...</button><button id="t-dir">Choose folder...</button></div>
-      <div id="t-split"><div class="col"><label class="check"><input type="checkbox" id="t-all">All files in the folder</label><div id="t-files"></div></div>
+      <div class="card row"><div class="grow"><p id="t-path" class="path"></p><p id="t-n" class="d"></p></div><button id="t-whole" class="link">Show all files</button><button id="t-file">Choose files...</button><button id="t-dir">Choose folder...</button></div>
+      <div id="t-split"><div class="col"><label class="check"><input type="checkbox" id="t-all"><span id="t-all-t"></span></label><div id="t-files"></div><div id="t-pic"><canvas id="t-canvas" role="img" aria-label="The image" title="Click for a larger or smaller image"></canvas><p id="t-pic-t" class="d"></p><input id="t-frame" type="range" min="1" step="1" aria-label="Frame"></div></div>
         <div class="col"><div class="row bar"><input id="t-find" class="grow" type="search" placeholder="Search tag or value" aria-label="Search tag or value"><button id="t-add">Add a tag...</button></div><div id="t-list"></div></div></div>
     </div>
     <footer><span id="t-msg" role="status"></span><button id="t-undo" class="link">Undo</button><button id="t-save" class="pri">Save 0 copies...</button></footer>
@@ -143,16 +151,27 @@
 
   <section id="p-sort" class="form" data-need hidden>
     <h1>Sort into folders</h1>
-    <div class="fill"><p class="lead">Builds folders from the tags in the files.</p>
-      <div class="card"><div id="o-levels"></div><p class="d">Example of the new folders</p><p id="o-example" class="path"></p></div>
+    <div class="fill"><p class="lead">Copies the images to folders named after their tags.</p>
+      <div class="card"><select id="o-way" aria-label="Folders"></select><div id="o-levels"></div><p class="d">Like this, with your files</p><div id="o-tree"></div></div>
       <div class="card row"><div class="grow"><p id="o-path" class="path"></p><p id="o-room" class="d"></p></div><button id="o-dir">Change...</button></div></div>
     <footer><span id="o-msg" role="status"></span><button id="o-go" class="pri">Copy</button></footer>
+  </section>
+
+  <section id="p-convert" class="form" data-need hidden>
+    <h1>Convert to images</h1>
+    <div class="fill"><p class="lead">Makes ordinary pictures and films of the DICOM images. The DICOM files are not changed.</p>
+      <div class="card"><div class="row"><div class="grow"><p>Format</p><p id="i-fmt-d" class="d"></p></div><select id="i-fmt" aria-label="Format"><option value="jpg">JPG</option><option value="png">PNG</option></select></div><hr>
+        <div class="row"><div class="grow"><p>Size</p><p class="d">Small pictures are never made larger.</p></div><select id="i-size" aria-label="Size"><option value="0">Same as the original</option><option value="2048">At most 2048 pixels</option><option value="1024">At most 1024 pixels</option></select></div><hr>
+        <div class="row"><p class="grow">Folders</p><select id="i-dirs" aria-label="Folders"><option value="tree">Same as the DICOM files</option><option value="patient">One for each patient</option><option value="one">All in one folder</option></select></div></div>
+      <div class="card row"><div class="grow"><p id="i-path" class="path"></p><p id="i-room" class="d"></p></div><button id="i-dir">Change...</button></div>
+      <p id="i-anon" class="warn">The pictures are named after the image IDs, because the images are anonymised. Text that is part of the picture stays.</p></div>
+    <footer><span id="i-msg" role="status"></span><button id="i-go" class="pri">Convert</button></footer>
   </section>
 
   <section id="p-export" hidden>
     <h1>Export</h1>
     <div class="fill col">
-      <div class="card row"><p class="grow">What should the list contain?</p><select id="e-what" aria-label="What the list contains"><option value="tags">Tags from the files</option><option value="studies">Studies</option><option value="names">Clinic names</option><option value="problems">Files with problems</option></select></div>
+      <div class="card row"><p class="grow">What should the list contain?</p><select id="e-what" aria-label="What the list contains"><option value="studies">Studies</option><option value="tags">Tags from the files</option><option value="names">Clinic names</option><option value="problems">Files with problems</option></select><select id="e-clinic" aria-label="Clinic"></select></div>
       <div id="e-tags" class="card col"><div id="e-pick"></div><div class="row"><button id="e-add">Another tag...</button><span class="grow"></span><select id="e-per" aria-label="Rows"><option value="file">One row per file</option><option value="study">One row per study</option><option value="patient">One row per patient</option></select></div></div>
     </div>
     <footer><span id="e-msg" role="status"></span><select id="e-fmt" aria-label="File type"><option value="xlsx">Excel</option><option value="csv">CSV</option><option value="json">JSON</option></select><button id="e-go" class="pri">Save the list...</button></footer>

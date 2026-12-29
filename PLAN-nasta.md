@@ -1,6 +1,6 @@
 # Nästa plan för webbversionen
 
-2026-12-29. **Steg 1 och 2 är byggda i 0.4 och steg 3 i 0.5.** Resten är förslag. Webb 0.2.3 jämfördes med den senaste koden i PowerShell-versionen.
+2026-12-29. **Steg 1 och 2 är byggda i 0.4, steg 3 i 0.5 och steg 4–7 i 0.9.** Kvar är bryggan. Webb 0.2.3 jämfördes med den senaste koden i PowerShell-versionen.
 
 **Mål:** så lik PowerShell-fönstret som är vettigt, men enklare. Det som inte fungerar i en webbläsare syns inte.
 
@@ -70,7 +70,7 @@ Testerna byts till den nya PowerShell-motorn, och de nya filtyperna läggs till.
 - Skanningen och rättningarna sparas som en fil **i arbetsmappen**, aldrig i webbläsaren, eftersom de innehåller patientuppgifter. (L)
 - Loggen och en lista med gamla och nya värden sparas bredvid kopiorna. (S)
 
-## Steg 4: Sortering och listor (0.6)
+## Steg 4: Sortering och listor (klart, 0.9)
 
 - Sort: vilken tagg som helst som mapp, färdiga sätt att välja på och ett exempelträd från egna filer. (M)
 - Kryssrutor och sökning i långa fillistor. (M)
@@ -79,22 +79,24 @@ Testerna byts till den nya PowerShell-motorn, och de nya filtyperna läggs till.
 - Sökning efter patienter och datum på Overview. (M)
 - Export: bara en klinik, och Studies som förval. (S)
 
-## Steg 5: Reparera och packa upp på riktigt (0.7)
+## Steg 5: Reparera och packa upp på riktigt (klart, 0.9)
 
 - Repair files: otillåtna tecken, gamla datum, saknade ID och skräp efter bilden. En lista med kryss. De lagade kopiorna används sedan överallt. (L)
 - Unpack visar först vad som finns i arkiven och kryssar bara i dem med bilder. Idag packas även .docx upp. (M)
 - Avhuggna bilder och skadade filhuvuden tas sist. (L)
 
-## Steg 6: Anonymisera (0.8)
+## Steg 6: Anonymisera (klart, 0.9)
 
 En kryssruta, "Anonymise the copies", med samma regler som PowerShell. Tas hel med alla tester eller inte alls, eftersom en halv version är osäker. (L)
 
-## Steg 7: Bilder (0.9)
+Webben tar bort mer än PowerShell i fyra ovanliga fall, där namn annars kunde bli kvar: texter i filer utan typer, de första taggarna när de har fel typ eller finns två gånger, namn i 0009,1001, och filer med väldigt många namn. Samma rättning behövs i PowerShell-versionen. Nyckelfilen för att hitta patienterna igen finns inte på webben.
+
+## Steg 7: Bilder (klart, 0.9)
 
 - Visa bilden bredvid taggarna och vid samma ID. (L tillsammans med nästa)
 - Convert to images: JPG eller PNG.
 - Filmer till MP4. Edge klarade det i ett prov, utan extra program. (M)
-- JPEG 2000 tas sist.
+- JPEG 2000 fungerar också. Taggar på bilden eller i en lista bredvid finns bara i PowerShell.
 
 ## Sedan: bryggan
 
